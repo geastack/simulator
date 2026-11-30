@@ -2786,3 +2786,59 @@ the clamp walk to measure the ellipsis and lay the line out again;
 collapse when empty; `3d-rendering-context-and-inline` needs flattening at
 every `transform-style: flat` ancestor in the projection chain, which the
 engine does not do for any ancestor.
+
+## Captions, split inlines, ellipsis lines, flattening and image blending (2026-11-30)
+
+Shared-engine changes, each checked against the full selection:
+
+- A clamped child block keeps its authored height: the clamp point inside it
+  ends its fragment at its own bottom, like its min-height.
+- A table's overflow clip starts below its captions; the captions sit in the
+  table box here, where CSS puts them in the wrapper box outside the clip.
+- A non-replaced inline box's vertical margin, border and padding no longer
+  enter its line box's height (CSS 2.2 10.8.1).
+- A decorated inline box holding an in-flow block is split around it wherever
+  it sits, not only on its own line. A fragment whose untrimmed side has a
+  margin, border or padding is not an empty line box (CSS 2.2 9.4.2): it keeps
+  the strut, also when the inline has no runs on that side of the block.
+- A block ellipsis that takes a whole line (its first word there does not fit
+  beside it) leaves only itself on that line, in the root box's style: the line
+  shrinks to the clamp container's strut and the ellipsis sits at its top. A
+  centred or end-aligned last line moves back by the ellipsis width.
+- With `continue: discard`, a spanner keeps multicol on; the first spanner ends
+  the column set shown and is discarded with what follows it.
+- A box whose parent does not preserve 3D is flattened into its parent's plane
+  before the parent's transform applies (CSS Transforms 2, 6.1), below the
+  perspective node.
+- `background-clip: border-area` follows rounded corners: the tiles paint in
+  the ring between the rounded border and padding edges.
+- `background-blend-mode` applies to image layers where lower layers (or the
+  colour, under the bottom layer's clip) paint the layer's whole area; a
+  border-box layer over a border-area layer blends in the border only. Text-
+  clipped layers still paint normally: the blended replay has no text mask.
+
+The complete unforced run moves from **799 PASS, 35 FAIL** to **810 PASS, 24 FAIL**
+(266 SKIP) with no regressions: `line-clamp-013.tentative`, `s-11-1-1b-001` and
+`-008`, `vertical-align-top-bottom-padding`, `margin-right-114`,
+`block-ellipsis-032` and `-039`, `3d-rendering-context-and-inline`,
+`clip-border-area-rounded`, `clip-border-area-corner-shape` and
+`background-clip-border-area-and-blend-mode` pass. The adapter's fail-closed
+check now uses `display: inline-table`, since tables are accepted.
+
+Still failing: `discard-multicol-003` needs `break-after`; `line-clamp-auto-041`
+needs the other items on an emptied line re-baselined and the ellipsis pulled
+back over the trailing space; `background-clip-text-and-blend-mode` needs a
+blended replay under the text mask; `align-self-016` needs column-flex items
+resized to fit-content against the final line cross size; `new-fc-relayout`
+needs `line-height: 0` stored apart from `normal`. `s-11-1-1b-002` to `-004`
+fail in Edge too and look wrong upstream.
+
+The adapter also accepts `b`, `em`, `i` and `h1` to `h6`, with HTML's default
+weight, style, sizes and margins registered as UA element rules, and a
+`<style>` in the body (a stylesheet like one in the head; it generates no box).
+That un-skips 13 cases: `backface-visibility-hidden-002` to `-005`,
+`nested-inline-abspos-child` and `-with-siblings` and `line-clamp-balance-009`
+pass; `background-gradient-interpolation-001` to `-003` (mismatch tests: `in
+hsl` and `in oklch` interpolation is not implemented), `inherit-computed-001`,
+`block-ellipsis-035` and `css-transform-3d-transform-style` fail. The complete
+run then reports **817 PASS, 30 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**.

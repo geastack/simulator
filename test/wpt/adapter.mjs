@@ -216,7 +216,10 @@ export function parseDocument(source, name, { readResource, force = false } = {}
     if (n.tagName === 'head') return null;
     // These never generate boxes; inspect() already applied what they carry.
     if (force && ['script', 'style', 'template', 'title', 'meta', 'link', 'base', 'noscript'].includes(n.tagName)) return null;
-    if (!['html', 'body', 'div', 'span', 'section', 'p', 'br', 'strong', 'aside', 'article', 'img', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'col', 'colgroup', 'flexbox', 'grid', 'container', 'item'].includes(n.tagName)) unsupported(`HTML element <${n.tagName}>`);
+    // A <style> in the body is a stylesheet like one in the head (inspect()
+    // collected it) and, display: none in HTML, generates no box.
+    if (n.tagName === 'style') return null;
+    if (!['html', 'body', 'div', 'span', 'section', 'p', 'br', 'strong', 'b', 'em', 'i', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'aside', 'article', 'img', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'col', 'colgroup', 'flexbox', 'grid', 'container', 'item'].includes(n.tagName)) unsupported(`HTML element <${n.tagName}>`);
     if (n.namespaceURI !== 'http://www.w3.org/1999/xhtml') unsupported('Non-HTML namespace');
     if (++count > 450) unsupported('Document exceeds adapter node limit');
     const attributes = [], inline = [];
