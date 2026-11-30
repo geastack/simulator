@@ -2914,3 +2914,27 @@ upright on both sides.
 `block-ellipsis-007`, `-008` and `-009` change from FAIL to PASS.
 The complete run reports **828 PASS, 19 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
 with no regressions.
+
+## Gradient interpolation spaces and text fill colour (2026-12-01)
+
+`linear-gradient()` now takes `in <colorspace> [<hue-interpolation-method>
+hue]` before or after its angle or direction (CSS Images 4). The stops are
+interpolated in `srgb-linear`, `hsl`, `hwb`, `oklab`, `oklch`, `lab`, `lch`,
+`xyz`/`xyz-d65` or `xyz-d50`, premultiplied by alpha except for hue, with
+powerless hues taking the other stop's (CSS Color 4, 12.3-12.4); `srgb` and the
+wide-gamut spaces (`display-p3`, `a98-rgb`, `prophoto-rgb`, `rec2020`)
+interpolate as sRGB, the only gamut painted. The space travels with the
+gradient through the compiled, cascaded and transformed paths into the
+drawers' colour tables, whose caches now key on it. A `var()` in a
+linear-gradient's angle or space is substituted when the rule applies instead
+of being dropped at compile time.
+
+`-webkit-text-fill-color` (Compatibility Standard) is supported as an
+inherited colour that fills glyphs in place of `color`; decorations keep
+`color`. A text-clipped background shows through text whose fill is not
+opaque.
+
+`background-gradient-interpolation-001`, `-002` and `-003` change from FAIL to
+PASS.
+The complete run reports **831 PASS, 16 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+with no regressions.
