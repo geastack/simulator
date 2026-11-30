@@ -2939,3 +2939,18 @@ opaque.
 PASS.
 The complete run reports **831 PASS, 16 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
 with no regressions.
+
+## Border inheritance and the last undiagnosed failures (2026-12-01)
+
+The `border` shorthand now takes `inherit`: each side gets the parent's
+computed style, width and colour, and a parent's currentColor border inherits
+as the parent's text colour (CSS 2.2 6.2.1). `inherit-computed-001` changes
+from FAIL to PASS; the complete run reports **832 PASS, 15 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions.
+
+`block-ellipsis-035` needs `hanging-punctuation: last` to hang the `)` block
+ellipsis past a full line; Chrome, Firefox, Safari and Edge all fail it on
+wpt.fyi. `css-transform-3d-transform-style` has two planes of one preserved 3D
+context crossing at their centre line: the engine orders a context's planes by
+average depth, so one plane wins everywhere, where browsers split intersecting
+planes along their intersection before ordering.
