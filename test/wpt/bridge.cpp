@@ -80,6 +80,18 @@ EMSCRIPTEN_KEEPALIVE int wpt_init(int width, int height) {
   sheet.registerUserAgentElementRule("aside", "display", "block");
   sheet.registerUserAgentElementRule("article", "display", "block");
   sheet.registerUserAgentElementRule("strong", "font-weight", "bold");
+  sheet.registerUserAgentElementRule("b", "font-weight", "bold");
+  for (const char *tag : {"em", "i"}) sheet.registerUserAgentElementRule(tag, "font-style", "italic");
+  // HTML 15.3.6: headings are bold blocks with these sizes and margins.
+  struct Heading { const char *tag, *size, *margin; };
+  for (const Heading &h : {Heading{"h1", "2em", "0.67em"}, Heading{"h2", "1.5em", "0.83em"}, Heading{"h3", "1.17em", "1em"},
+                           Heading{"h4", "1em", "1.33em"}, Heading{"h5", "0.83em", "1.67em"}, Heading{"h6", "0.67em", "2.33em"}}) {
+    sheet.registerUserAgentElementRule(h.tag, "display", "block");
+    sheet.registerUserAgentElementRule(h.tag, "font-size", h.size);
+    sheet.registerUserAgentElementRule(h.tag, "margin-top", h.margin);
+    sheet.registerUserAgentElementRule(h.tag, "margin-bottom", h.margin);
+    sheet.registerUserAgentElementRule(h.tag, "font-weight", "bold");
+  }
   // HTML's table rendering (HTML 15.3.8). Cells take the middle alignment
   // their row group passes down by inheritance.
   sheet.registerUserAgentElementRule("table", "display", "table");
