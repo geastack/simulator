@@ -99,9 +99,9 @@ export const lineHeightUnitControls = [
     source: '<!doctype html><style>html{font:20px/20px Ahem}body{margin:0}div{position:absolute;left:20px;top:30px;width:2rlh;height:1rlh;line-height:40px;background:#000}</style><div></div>',
   },
   {
-    name: 'root-self-relative-rlh', cssUnit: 'rlh', width: 48, height: 24,
-    squares: [[20, 30, 48, 24]],
-    // Initial 16px serif uses the pinned Gentium font's 24px line metrics,
+    name: 'root-self-relative-rlh', cssUnit: 'rlh', width: 38, height: 19,
+    squares: [[20, 30, 38, 19]],
+    // Initial 16px serif uses the pinned Liberation Serif font's 19px line metrics,
     // even though the root author chooses a different family and size.
     source: '<!doctype html><style>html{font:40px/1rlh Ahem}body{margin:0}div{position:absolute;left:20px;top:30px;width:2rlh;height:1rlh;background:#000}</style><div></div>',
   },

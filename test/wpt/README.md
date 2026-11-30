@@ -388,14 +388,24 @@ behavior. Collapsible whitespace does not create flex/grid items or empty
 lines between block elements. A regression covers consecutive whitespace nodes
 separated by comments, which initially displaced ten previously passing cases.
 
-The default serif font is pinned upstream Gentium Plus. Its WOFF1 wrapper is
-decoded losslessly into SFNT tables, with bounds and checksums validated.
-Independent tests compare every decoded table with its source and verify the
-complete SFNT checksum. Pinned Ahem is also available as an installed test font.
-Documents that name the generic `monospace` family also load DejaVu Sans Mono
-2.35 from `test/wpt/fonts`, the rig's own font directory (upstream WPT pins no
-monospace font). It is unmodified, pinned by SHA-256 in `fonts.mjs`, and
-distributed under the Bitstream Vera license in `fonts/LICENSE-DejaVu.txt`.
+The default serif font is Liberation Serif 2.1.5 from `test/wpt/fonts`, the
+rig's own font directory. Upstream WPT pins no default font, and its guidelines
+say tests must not rely on system font metrics, but some tests do: their
+references were made in browsers whose default serif is Times New Roman or a
+font with matching metrics. Liberation Serif is metric-compatible with Times New
+Roman. Compared with the previous default (upstream Gentium Plus), it fixes
+`align-self-static-position-003` and removes the font-caused differences in
+`align-self-static-position-007` and `block-justify-self`, with no regressions.
+It is unmodified, pinned by SHA-256 in `fonts.mjs`, and distributed under the
+SIL Open Font License 1.1 in `fonts/LICENSE-Liberation.txt`.
+Upstream Gentium Plus is still available to tests that load it by name; its
+WOFF1 wrapper is decoded losslessly into SFNT tables, with bounds and checksums
+validated. Independent tests compare every decoded table with its source and
+verify the complete SFNT checksum. Pinned Ahem is also available as an installed
+test font. Documents that name the generic `monospace` family also load DejaVu
+Sans Mono 2.35 from `test/wpt/fonts` (upstream WPT pins no monospace font). It
+is unmodified, pinned by SHA-256 in `fonts.mjs`, and distributed under the
+Bitstream Vera license in `fonts/LICENSE-DejaVu.txt`.
 Font variants, general font matching/shaping, paragraph defaults, additional
 display modes and other character repertoires still need work.
 
