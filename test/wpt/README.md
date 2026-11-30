@@ -2851,3 +2851,49 @@ pass; `background-gradient-interpolation-001` to `-003` (mismatch tests: `in
 hsl` and `in oklch` interpolation is not implemented), `inherit-computed-001`,
 `block-ellipsis-035` and `css-transform-3d-transform-style` fail. The complete
 run then reports **817 PASS, 30 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**.
+
+## Failures that are not engine bugs (2026-11-30)
+
+Four failing cases were checked against browsers rather than fixed:
+
+- `s-11-1-1b-002`, `-003` and `-004` fail in Chrome, Firefox, Safari and Edge
+  on wpt.fyi's stable runs. They test CSS 2.1 errata behavior that no browser
+  ships and stay failing here.
+- `clip-text-background-table-cell` fails for two reasons outside the engine.
+  The pinned reference lacks upstream's later `left: 1px` fix: Chrome, like
+  Gea, puts the cell's text after its 1px UA padding, so the render here is the
+  pinned reference shifted 1px right. With that shift applied, the row's 42px
+  gradient and the reference's 40px gradient still differ by up to 6/255,
+  which the RGB565 framebuffer rounds to one 5-bit step (8), above the test's
+  `maxDifference` of 6. Fixture hashes and fuzzy ranges are unchanged; the case
+  stays failing until a revision bump brings the fixed reference.
+
+## Balanced text wrapping (2026-11-30)
+
+The shared engine now parses `text-wrap-style` and the style keyword of the
+`text-wrap` shorthand (`balance`; `auto`, `pretty` and `stable` lay out as
+before). The property is inherited. A block's inline flow with `balance`
+breaks its lines at the narrowest width that does not need more lines, found
+by bisection; text alignment and the box's own size still use the full width.
+Like Chrome, only paragraphs of up to six lines are balanced, and inline boxes
+take their lines from the flow around them.
+
+Under `line-clamp` the clamp point comes first (css-overflow-4): a balanced
+flow the clamp walk enters is laid out unbalanced, the clamp finds the first
+item past its clamp point, and the flow is laid out again with only the items
+before that point balanced and a line break before it. The clamp is then found
+again, until the clamp point stays (at most four rounds). Lines are cut only
+between items, so a clamp point inside a wrapped run keeps the flow's previous
+layout. A `flow-root` is atomic to the walk and balances whole.
+
+Two inline-flow fixes came with it. A wrapped run's lines after the first
+start below its first line box, which a taller item on that line deepens, and
+its last line moves down when the items after it on that line are taller than
+the run's line; the drawer, baselines and the clamp walk follow both drops.
+The `line-clamp` shorthand also accepts a block ellipsis alone, which sets
+`max-lines: auto` and `continue: collapse`, as the spec says.
+
+All twelve `line-clamp-balance` cases pass: `-004`, `-005`, `-007`, `-008`,
+`-010`, `-011` and `-012` change from FAIL to PASS.
+The complete run reports **825 PASS, 22 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+(from 818 PASS, 29 FAIL) with no regressions.
