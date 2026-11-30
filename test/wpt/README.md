@@ -2898,3 +2898,20 @@ All twelve `line-clamp-balance` cases pass: `-004`, `-005`, `-007`, `-008`,
 `-010`, `-011` and `-012` change from FAIL to PASS.
 The complete run reports **825 PASS, 22 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
 (from 818 PASS, 29 FAIL) with no regressions.
+
+## First-line text styles (2026-11-30)
+
+`::first-line` rules now carry `color`, `font-size` and `font-weight` besides
+the background colour (`font-size` resolves against the block's own font size).
+When a block's first formatted line ends at a forced break, the text items
+before that break are laid out and painted in those styles; the block is
+found as for the background, through inline boxes and first in-flow block
+children. A first line that wraps instead keeps the cascaded styles, since a
+run is not split between two styles, and text inside inline boxes on the
+first line keeps its own styles. Each layout puts a run's cascaded styles
+back before choosing again. The engine has no `font-style`, so italic paints
+upright on both sides.
+
+`block-ellipsis-007`, `-008` and `-009` change from FAIL to PASS.
+The complete run reports **828 PASS, 19 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+with no regressions.
