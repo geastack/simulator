@@ -28,7 +28,6 @@ export GEA_CORE=../core/packages/core
 export GEA_HOST_DIR=../core/packages/host
 export GEA_ENGINE_DIR=../core/packages/engine
 export GEA_ELEMENTS_DIR=../core/packages/elements
-export GEA_GEAOS_PACKAGE_DIR=../core/packages/geaos
 npm run test:wpt
 ```
 

@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   HOST_SHIM,
+  webResetTag,
   PRELOAD_MANIFEST_URL,
   assertGeaRuntime,
   buildAliases,
@@ -127,11 +128,15 @@ const emulate = !!args.flags['--emulator']
 const harnessPlugin = {
   name: 'gea-web-dev-harness',
   transformIndexHtml(_html, { originalUrl, path }) {
-    const tags = [{ tag: 'script', injectTo: 'head-prepend', children: HOST_SHIM + (emulate ? `
+    const tags = [webResetTag(), { tag: 'script', injectTo: 'head-prepend', children: HOST_SHIM + (emulate ? `
       window.__geaTargetScale = Number(new URLSearchParams(location.search).get('__gea_emulator_dpr')) || 1;
     ` : '') }]
     if (emulate && new URL(originalUrl ?? path, 'http://localhost').searchParams.has('__gea_emulator_dpr')) {
-      tags.push({ tag: 'style', injectTo: 'head-prepend', children: ':where(body) { margin: 0; }' })
+      tags.push({
+        tag: 'style',
+        injectTo: 'head-prepend',
+        children: ':where(canvas) { vertical-align: top; }',
+      })
     }
     return tags
   },

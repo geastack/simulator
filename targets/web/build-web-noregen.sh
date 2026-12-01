@@ -156,8 +156,8 @@ echo "Building web app '$APP_ID'..."
 
 # TSX -> JS (vite-plugin-gea) -> C++ (geatsc), mirroring the esp32 flags so the
 # simulator renders what the device would. NO --pixel-panel-endian: the browser
-# canvas reads the RGB565 framebuffer as native-endian u16. A non-empty prefix
-# isolates an app's symbols so several can be bundled as residents.
+# canvas reads the RGB565 framebuffer as native-endian u16. Every web module is
+# exactly one application.
 generate_one() {
   # TEMPORARY (text-baseline investigation): reuse the already-generated
   # C++ instead of re-running geatsc. compiler/dist is being rebuilt
@@ -165,10 +165,6 @@ generate_one() {
   echo "  [noregen] reusing existing generated C++ in $3"
   [[ -f "$3/geatsc-sources.txt" ]] || { echo "no generated sources in $3" >&2; return 1; }
   return 0
-}
-
-app_root_entry() {
-  node "$GEA_CLI" inspect "$1" --format shell | awk -F '\t' '{ print $1 " " $2 }'
 }
 
 read_geatsc_sources() {
@@ -193,93 +189,14 @@ read_geatsc_sources() {
   done < "$source_list"
 }
 
-launcher_catalog_ids() {
-  node -e '
-    const fs = require("node:fs")
-    const path = require("node:path")
-    const root = process.argv[1]
-    const manifestPath = path.join(root, "apps", "app-launcher", "package.json")
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
-    const ids = manifest?.gea?.launcherCatalog?.appIds
-    if (Array.isArray(ids)) {
-      for (const id of ids) {
-        const value = String(id).trim()
-        if (value) console.log(value)
-      }
-    }
-  ' "$PROJECT_DIR"
-}
-
-RESIDENT_MODE=0
-RESIDENT_REGISTRY_CPP=""
-RESIDENT_GEATSC_CPPS=()
-RESIDENT_FONT_CPPS=()
-RESIDENT_ASSET_CPPS=()
-RESIDENT_ENTRY_CPPS=()
 GENERATED_GEATSC_CPPS=()
-GENERATED_FONT_CPP=""
-GENERATED_ASSETS_CPP=""
-
-if [[ "$APP_ID" == "app-launcher" ]]; then
-  # The launcher bundles every web-enabled gea app as an in-process resident so
-  # Apps.launch('foo') swaps the active app without a reload — same model as the
-  # esp32/geaos launcher. Each app is generated with isolated symbols; a
-  # generated registry dispatches Application::init/frame and the active app's
-  # font lookups. By default the visible launcher catalog controls the resident
-  # set; GEA_WEB_RESIDENT_APPS can override it with comma-separated ids, "auto"
-  # for every web-enabled app, or "none" for only the launcher.
-  RESIDENT_MODE=1
-  if [[ "${GEA_WEB_RESIDENT_APPS:-}" == "auto" ]]; then
-    RESIDENT_IDS=( $(node "$GEA_CLI" list --target web | grep -vx 'dialer' || true) )
-  elif [[ "${GEA_WEB_RESIDENT_APPS:-}" == "none" ]]; then
-    RESIDENT_IDS=()
-  elif [[ -n "${GEA_WEB_RESIDENT_APPS:-}" ]]; then
-    IFS=',' read -r -a RESIDENT_IDS <<< "$GEA_WEB_RESIDENT_APPS"
-  else
-    RESIDENT_IDS=()
-    while IFS= read -r id; do
-      RESIDENT_IDS+=("$id")
-    done < <(launcher_catalog_ids)
-    if [[ ${#RESIDENT_IDS[@]} -eq 0 ]]; then
-      RESIDENT_IDS=( $(node "$GEA_CLI" list --target web | grep -vx 'dialer' || true) )
-    fi
-  fi
-  ORDERED_RESIDENT_IDS=(app-launcher)
-  for id in "${RESIDENT_IDS[@]}"; do
-    id="${id//[[:space:]]/}"
-    [[ -z "$id" ]] && continue
-    [[ "$id" == "app-launcher" ]] && continue
-    ORDERED_RESIDENT_IDS+=("$id")
-  done
-  RESIDENT_IDS=("${ORDERED_RESIDENT_IDS[@]}")
-  ACTUAL_RESIDENTS=()
-  for id in "${RESIDENT_IDS[@]}"; do
-    read -r r_root r_entry < <(app_root_entry "$id")
-    safe="${id//[^A-Za-z0-9_]/_}"
-    prefix="gea_resident_${safe}"
-    r_dir="$GENERATED_DIR/residents/$id"
-    mkdir -p "$r_dir"
-    echo "  resident: $id"
-    generate_one "$r_root" "$r_entry" "$r_dir" "$prefix"
-    while IFS= read -r __src; do RESIDENT_GEATSC_CPPS+=("$__src"); done < <(read_geatsc_sources "$r_dir")
-    [[ -f "$r_dir/gea_embedded_font_generated.cpp" ]] && RESIDENT_FONT_CPPS+=("$r_dir/gea_embedded_font_generated.cpp")
-    [[ -f "$r_dir/gea_embedded_assets_generated.cpp" ]] && RESIDENT_ASSET_CPPS+=("$r_dir/gea_embedded_assets_generated.cpp")
-    node "$ROOT_DIR/targets/web/generate-resident-entry.mjs" "$prefix" "$r_dir/entry.cpp"
-    RESIDENT_ENTRY_CPPS+=("$r_dir/entry.cpp")
-    ACTUAL_RESIDENTS+=("$id")
-  done
-  RESIDENT_REGISTRY_CPP="$GENERATED_DIR/resident_registry.cpp"
-  node "$ROOT_DIR/targets/web/generate-resident-registry.mjs" "$RESIDENT_REGISTRY_CPP" "${ACTUAL_RESIDENTS[@]}"
-  echo "  bundled residents: ${ACTUAL_RESIDENTS[*]}"
-else
-  generate_one "$APP_ROOT" "$APP_ENTRY" "$GENERATED_DIR" ""
-  while IFS= read -r __src; do GENERATED_GEATSC_CPPS+=("$__src"); done < <(read_geatsc_sources "$GENERATED_DIR")
-  GENERATED_FONT_CPP="$GENERATED_DIR/gea_embedded_font_generated.cpp"
-  GENERATED_ASSETS_CPP="$GENERATED_DIR/gea_embedded_assets_generated.cpp"
-  if [[ ${#GENERATED_GEATSC_CPPS[@]} -eq 0 ]]; then
-    echo "Missing generated geatsc sources for '$APP_ID'" >&2
-    exit 1
-  fi
+generate_one "$APP_ROOT" "$APP_ENTRY" "$GENERATED_DIR"
+while IFS= read -r __src; do GENERATED_GEATSC_CPPS+=("$__src"); done < <(read_geatsc_sources "$GENERATED_DIR")
+GENERATED_FONT_CPP="$GENERATED_DIR/gea_embedded_font_generated.cpp"
+GENERATED_ASSETS_CPP="$GENERATED_DIR/gea_embedded_assets_generated.cpp"
+if [[ ${#GENERATED_GEATSC_CPPS[@]} -eq 0 ]]; then
+  echo "Missing generated geatsc sources for '$APP_ID'" >&2
+  exit 1
 fi
 
 runtime_wrapper_source="#include \"$COMPILER_DIR/dist/targets/cpp/runtime/runtime.cpp\""
@@ -353,26 +270,11 @@ add_fw_cxx \
   "$ROOT_DIR/targets/web/main/web_camera.cpp"
 while IFS= read -r __s; do add_fw_cxx "$__s"; done < <(gea_fw_cxx_sources)
 
-# App code: single-app mode links gea_app_entry.cpp (Application::init/frame) +
-# the inert resident_apps.cpp + the generated module/font sources. Resident
-# (launcher) mode instead links the generated registry — which provides
-# Application::init/frame, ResidentApps, and the active app's font dispatch —
-# plus every resident's module/font/entry sources.
-if [[ "$RESIDENT_MODE" == "1" ]]; then
-  add_app_cxx "$RESIDENT_REGISTRY_CPP"
-  add_app_cxx "${RESIDENT_GEATSC_CPPS[@]+"${RESIDENT_GEATSC_CPPS[@]}"}"
-  add_app_cxx "${RESIDENT_FONT_CPPS[@]+"${RESIDENT_FONT_CPPS[@]}"}"
-  add_app_cxx "${RESIDENT_ASSET_CPPS[@]+"${RESIDENT_ASSET_CPPS[@]}"}"
-  add_app_cxx "${RESIDENT_ENTRY_CPPS[@]+"${RESIDENT_ENTRY_CPPS[@]}"}"
-else
-  # gea_app_entry.cpp and resident_apps.cpp are framework files that include only
-  # framework headers; they compile identically for every single-app build.
-  add_fw_cxx "$CORE_DIR/gea_app_entry.cpp"
-  add_fw_cxx "$CORE_DIR/../geaos/resident_apps.cpp"
-  add_app_cxx "${GENERATED_GEATSC_CPPS[@]+"${GENERATED_GEATSC_CPPS[@]}"}"
-  add_app_cxx "$GENERATED_FONT_CPP"
-  add_app_cxx "$GENERATED_ASSETS_CPP"
-fi
+# The application entry is framework code and compiles identically for every app.
+add_fw_cxx "$CORE_DIR/gea_app_entry.cpp"
+add_app_cxx "${GENERATED_GEATSC_CPPS[@]+"${GENERATED_GEATSC_CPPS[@]}"}"
+add_app_cxx "$GENERATED_FONT_CPP"
+add_app_cxx "$GENERATED_ASSETS_CPP"
 
 # App native sources (package.json gea.nativeSources, resolved by the CLI's
 # manifest -- app-relative first, then node resolution, so `@demos/shared/...`

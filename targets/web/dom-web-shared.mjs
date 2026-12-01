@@ -1058,6 +1058,35 @@ export const HOST_SHIM = `;(function () {
 // harness html
 // ---------------------------------------------------------------------------
 
+// Strip browser presentation defaults before the app styles run. Keep the
+// structural display roles so unstyled markup still lays out in document order.
+export function webResetTag() {
+  return {
+    tag: 'style',
+    injectTo: 'head-prepend',
+    children: `
+@layer gea-web-reset {
+  :where(html, body, body *:not(svg, svg *, math, math *)) { all: unset; }
+  :where(html, body, body *) { scrollbar-width: none; }
+  :where(input, textarea)::placeholder { color: inherit; opacity: 1; }
+  :where(html, body, #app) { width: 100%; height: 100%; }
+  :where(html, body, address, article, aside, blockquote, dd, details, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, legend, li, main, menu, nav, ol, p, pre, section, summary, ul) { display: block; }
+  :where(button, input, select, textarea, canvas, img, video, audio, iframe, object, embed, meter, progress) { display: inline-block; }
+  :where(table) { display: table; }
+  :where(caption) { display: table-caption; }
+  :where(colgroup) { display: table-column-group; }
+  :where(col) { display: table-column; }
+  :where(thead) { display: table-header-group; }
+  :where(tbody) { display: table-row-group; }
+  :where(tfoot) { display: table-footer-group; }
+  :where(tr) { display: table-row; }
+  :where(td, th) { display: table-cell; }
+  :where([hidden], script, style, template, link, meta, input[type="hidden"], dialog:not([open])) { display: none; }
+}
+`,
+  }
+}
+
 export function harnessHtml({ title, entry }) {
   const src = entry.startsWith('/') ? entry : `/${entry}`
   return `<!doctype html>
@@ -1066,7 +1095,6 @@ export function harnessHtml({ title, entry }) {
     <meta charset="utf-8" />
     <title>${title}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style>html,body,#app{width:100%;height:100%;margin:0;overflow:hidden}</style>
   </head>
   <body>
     <div id="app"></div>
