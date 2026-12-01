@@ -3003,3 +3003,40 @@ Five shared-engine changes:
 `background-clip-text-and-blend-mode` and `discard-multicol-003` change from
 FAIL to PASS. The complete run reports **839 PASS, 8 FAIL, 253 SKIP,
 0 BLOCKED, 0 ERROR** with no regressions.
+
+## line-height: 0 (2026-12-01)
+
+`line-height: 0` (a zero number, length or percentage) is no longer stored as
+`normal`. `ComputedStyle::line_height` keeps 0 for `normal` and stores a used
+zero as `kLineHeightZero` (-1); every line advance goes through
+`usedLineHeight`, so a zero line-height gives zero-height line boxes and struts
+with negative half-leading. Host text measurement still receives 0 (normal)
+for it, and the 8-bit line-height build keeps zero as normal.
+
+`new-fc-relayout` changes from FAIL to PASS. The complete run reports
+**840 PASS, 7 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR** with no regressions.
+
+## Collapsed table borders and crossing 3D planes (2026-12-01)
+
+Two shared-engine changes:
+
+- Tables with `border-collapse: collapse` resolve the borders meeting at each
+  edge (CSS 2.2 17.6.2.1): a wider border wins, then by style (solid over
+  outset, groove, ridge, inset), then by origin (cell, row, row group, column,
+  column group, table), then the one nearer the top left. Cells paint the
+  result, an interior edge split between its two cells and an outer edge
+  whole; the table, rows, row groups, columns and column groups paint none.
+  The cascaded borders are kept, so a restyle or a table that stops
+  collapsing gets them back. `hidden` resolves like `none`, which the style
+  storage does not tell apart.
+- A plane crossing its opaque parent's plane in a 3D rendering context paints
+  only where it is in front, when the two meet along a vertical or horizontal
+  screen line and no perspective applies; the planes are compared in the
+  context's own space, before its flat parent flattens them. Other crossings
+  keep the average-depth order.
+
+`border-conflict-style-107` and `css-transform-3d-transform-style` change from
+FAIL to PASS. The complete run reports **842 PASS, 5 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions. The five failures left are the ones
+recorded as not engine bugs: `s-11-1-1b-002` to `-004`,
+`clip-text-background-table-cell` and `block-ellipsis-035`.
