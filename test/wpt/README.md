@@ -2974,3 +2974,32 @@ and Safari fail them on wpt.fyi:
 `align-self-static-position-007` and `block-justify-self` change from FAIL to
 PASS. The complete run reports **834 PASS, 13 FAIL, 253 SKIP, 0 BLOCKED,
 0 ERROR** with no regressions.
+
+## Emptied clamp lines, column-flex refit, auto-fit tracks, clip-text blending, column breaks (2026-12-01)
+
+Five shared-engine changes:
+
+- When the block ellipsis takes the whole of a clamped line's last inline box
+  (its only word gives way), the box is hidden, the text before it on the line
+  rises to the line's top and takes the ellipsis.
+- A column flex item that is not stretched refits its fit-content width into
+  its line once a line of a multi-line container grows wider than the
+  container, keeping its main size (CSS Flexbox 9.4 step 11,
+  csswg-drafts#11784). Opaque gradients no longer dither a colour RGB565
+  shows exactly: the dither measures levels as the panel expands them.
+- `repeat(auto-fill | auto-fit, …)` of fixed tracks repeats as often as the
+  tracks fit a definite container size, once otherwise (CSS Grid 7.2.3.2).
+  `auto-fit` collapses the repeated tracks no item occupies to zero, and
+  `margin-trim` skips collapsed edge tracks. Gutters beside collapsed tracks
+  do not collapse yet.
+- `background-blend-mode` applies to text-clipped layers. A blended layer
+  whose lower paint is all clipped to text blends inside the text and paints
+  normally outside it, through a text mask that can be inverted.
+- `break-before` and `break-after` are parsed; `column` and `always` start a
+  new column in a multicol container, whose height then fits the segments
+  into its columns.
+
+`line-clamp-auto-041`, `align-self-016`, `grid-trim-ignores-collapsed-tracks`,
+`background-clip-text-and-blend-mode` and `discard-multicol-003` change from
+FAIL to PASS. The complete run reports **839 PASS, 8 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions.
