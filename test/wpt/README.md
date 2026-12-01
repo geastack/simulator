@@ -2954,3 +2954,24 @@ wpt.fyi. `css-transform-3d-transform-style` has two planes of one preserved 3D
 context crossing at their centre line: the engine orders a context's planes by
 average depth, so one plane wins everywhere, where browsers split intersecting
 planes along their intersection before ordering.
+
+## Visual-order static positions and exact end alignment (2026-12-01)
+
+Two shared-engine changes follow Chrome, which passes both cases where Firefox
+and Safari fail them on wpt.fyi:
+
+- A block-level absolutely positioned box in a right-to-left inline on a
+  left-to-right line moves to the next line only when content precedes it in
+  visual order, as LayoutNG reads the line: content before the inline, or the
+  inline's own content after the box. Otherwise it stays on its line, at the
+  start of the inline's reversed run. A flow laid out from a later piece of a
+  split inline no longer places the boxes an earlier piece holds.
+- A right-aligned line of runtime-font text aligns by its exact width. Each
+  glyph advance is rounded to a whole pixel, and where that loses width the
+  last glyph's ink stood past the end edge. The font now reports advances in
+  sixteenths of a pixel (`RasterizedFont::advance16`), read unrounded from the
+  font for runtime glyphs; left and centred text are unchanged.
+
+`align-self-static-position-007` and `block-justify-self` change from FAIL to
+PASS. The complete run reports **834 PASS, 13 FAIL, 253 SKIP, 0 BLOCKED,
+0 ERROR** with no regressions.
