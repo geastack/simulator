@@ -1,0 +1,7 @@
+{
+  "css/CSS2/css21-errata/s-11-1-1b-002.html": "Tests CSS 2.1 errata behavior no browser ships: Chrome, Firefox, Safari and Edge fail it on wpt.fyi.",
+  "css/CSS2/css21-errata/s-11-1-1b-003.html": "Tests CSS 2.1 errata behavior no browser ships: Chrome, Firefox, Safari and Edge fail it on wpt.fyi.",
+  "css/CSS2/css21-errata/s-11-1-1b-004.html": "Tests CSS 2.1 errata behavior no browser ships: Chrome, Firefox, Safari and Edge fail it on wpt.fyi.",
+  "css/css-backgrounds/background-clip/clip-text-background-table-cell.html": "The pinned reference lacks upstream's later left: 1px fix, and RGB565 rounds the remaining gradient difference above the test's maxDifference of 6.",
+  "css/css-overflow/line-clamp/block-ellipsis-035.html": "Needs hanging-punctuation: last; Chrome, Firefox, Safari and Edge fail it on wpt.fyi."
+}

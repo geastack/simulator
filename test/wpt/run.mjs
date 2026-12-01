@@ -36,6 +36,11 @@ import { unbreakableFloatControl, checkUnbreakableFloatControl } from './unbreak
 const root = fileURLToPath(new URL('./', import.meta.url));
 const out = fileURLToPath(new URL('../../dist/', import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(`${root}/manifest.json`, 'utf8'));
+// Failures that are not engine bugs (see the README): a listed test that fails
+// is XFAIL, one that passes is XPASS, which fails the run until it is removed.
+const expectedFailures = JSON.parse(fs.readFileSync(`${root}/expected-failures.json`, 'utf8'));
+for (const name of Object.keys(expectedFailures))
+  if (!manifest.tests.includes(name)) throw new Error(`expected-failures.json lists ${name}, which is not in the manifest`);
 const { values, positionals } = parseArgs({
   options: { limit: { type: 'string', default: 'all' }, force: { type: 'boolean', default: false } }, allowPositionals: true,
 });
@@ -396,6 +401,11 @@ for (const name of selected) {
       return { ...comparison, relation: ref.relation, path: ref.path, reference, difference, geometry, fuzzy: doc.fuzzy, normalizations: ref.document.normalizations, fonts: ref.document.fonts };
     });
     result.status = reftestPass(result.comparisons) ? (failures.length ? 'BLOCKED' : 'PASS') : 'FAIL';
+    if (Object.hasOwn(expectedFailures, name) && (result.status === 'FAIL' || result.status === 'PASS')) {
+      result.status = result.status === 'FAIL' ? 'XFAIL' : 'XPASS';
+      result.reason = result.status === 'XFAIL' ? `Expected to fail: ${expectedFailures[name]}`
+        : `Listed as an expected failure but passed: remove it from expected-failures.json`;
+    }
     if (failures.length) {
       result.failedPrerequisites = failures.map(p => p.name);
       result.reason = `CSS prerequisites failed (${result.failedPrerequisites.join(', ')}): matching test/reference images may share the same defect. Fix prerequisites before interpreting feature conformance.`;
@@ -407,7 +417,7 @@ for (const name of selected) {
   results.push(result);
   console.log(`${result.status}${result.forced ? ' (forced)' : ''} ${name}${result.reason ? ` — ${result.reason}` : ''}${result.comparisons ? ` — ${result.comparisons.map(c => `${c.totalPixels} differing pixels`).join(', ')}` : ''}`);
 }
-const statuses = ['PASS', 'FAIL', 'BLOCKED', 'SKIP', 'ERROR'];
+const statuses = ['PASS', 'FAIL', 'XFAIL', 'XPASS', 'BLOCKED', 'SKIP', 'ERROR'];
 const summary = Object.fromEntries(statuses.map(s => [s, results.filter(r => r.status === s).length]));
 // Statuses of the results that ran past an adapter guard; already counted in summary.
 const forcedSummary = values.force ? Object.fromEntries(statuses.map(s => [s, results.filter(r => r.forced && r.status === s).length])) : null;
@@ -417,7 +427,7 @@ fs.writeFileSync(`${out}/wpt-results.json`, JSON.stringify(report, null, 2) + '\
 const escape = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const upstream = name => `https://github.com/web-platform-tests/wpt/blob/${manifest.revision}/${name}`;
 fs.writeFileSync(`${out}/wpt-report.html`, `<!doctype html><meta charset="utf-8"><title>Gea · WPT CSS reftests</title>
-<style>body{font:16px system-ui;margin:32px;color:#17202a;background:#f5f6f8}h1{margin-bottom:8px}article{background:white;padding:20px;margin:20px 0;border:1px solid #ccd2d8}section{display:flex;gap:12px;overflow:auto}figure{margin:0;min-width:260px;flex:1}img{width:100%;image-rendering:pixelated;border:1px solid #ddd}a{color:#154d91}code{overflow-wrap:anywhere}.FAIL,.ERROR{color:#b12020}.PASS{color:#17602e}.SKIP,.BLOCKED{color:#795300}</style>
+<style>body{font:16px system-ui;margin:32px;color:#17202a;background:#f5f6f8}h1{margin-bottom:8px}article{background:white;padding:20px;margin:20px 0;border:1px solid #ccd2d8}section{display:flex;gap:12px;overflow:auto}figure{margin:0;min-width:260px;flex:1}img{width:100%;image-rendering:pixelated;border:1px solid #ddd}a{color:#154d91}code{overflow-wrap:anywhere}.FAIL,.ERROR,.XPASS{color:#b12020}.PASS{color:#17602e}.SKIP,.BLOCKED,.XFAIL{color:#795300}</style>
 <h1>Gea · WPT CSS reftests</h1><p>Simulator RGB565 · ${manifest.viewport.width} × ${manifest.viewport.height} CSS pixels · DPR 1</p>
 <p>${scope.selected} selected CSS tests out of ${scope.available} imported. Selection follows corpus order, before rendering; skipped tests count toward the selection.${filter ? ` Filename filter: <code>${escape(filter)}</code>.` : ''}</p>
 <p>Upstream revision <code>${manifest.revision}</code></p><p>${escape(JSON.stringify(summary))}</p>${forcedSummary ? `<p class="SKIP">Forced run: adapter guards were recorded instead of skipping. Results that ran past a guard: ${escape(JSON.stringify(forcedSummary))}. A forced PASS is not conformance evidence.</p>` : ''}
@@ -428,4 +438,4 @@ ${results.map(r => `<article><h2 class="${r.status}">${r.status} · <a href="${u
 console.log(JSON.stringify(summary));
 if (forcedSummary) console.log(`forced ${JSON.stringify(forcedSummary)}`);
 console.log(`${out}/wpt-report.html`);
-process.exitCode = summary.ERROR ? 2 : summary.FAIL || summary.BLOCKED || invalidReferenceFoundation || !summary.PASS ? 1 : 0;
+process.exitCode = summary.ERROR ? 2 : summary.FAIL || summary.XPASS || summary.BLOCKED || invalidReferenceFoundation || !summary.PASS ? 1 : 0;
