@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { inflateSync } from 'node:zlib';
 
-export const defaultFont = { family: 'serif', path: 'fonts/GentiumPlus-R.woff' };
+// Rig-owned fonts live in test/wpt/fonts, outside the pinned upstream corpus,
+// each pinned by its SHA-256. The CSS serif family is Liberation Serif 2.1.5,
+// metric-compatible with Times New Roman, which the WPT reference renderings
+// were made against; unmodified, under the SIL OFL 1.1 in
+// fonts/LICENSE-Liberation.txt. The CSS monospace family is DejaVu Sans Mono 2.35,
+// unmodified, under the Bitstream Vera license in fonts/LICENSE-DejaVu.txt.
+export const defaultFont = {
+  family: 'serif', path: 'LiberationSerif-Regular.ttf', rig: true,
+  sha256: '058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74',
+};
 export const ahemFont = { family: 'Ahem', path: 'fonts/Ahem.ttf' };
+export const monospaceFont = {
+  family: 'monospace', path: 'DejaVuSansMono.ttf', rig: true,
+  sha256: '602ec86b8948cfcd956482fe64f94c36c867770149ef2f791d4613f443bcecb3',
+};
 const padded = n => Math.ceil(n / 4) * 4;
 function checksum(bytes) {
   let sum = 0;
