@@ -72,6 +72,13 @@ and **2** means a rendering/infrastructure error in the
 results. Early setup errors also exit nonzero. Skips remain visible and do not
 count as passes. A passing run says nothing about skipped or unimported tests.
 
+`expected-failures.json` lists the runnable tests that fail for reasons outside
+the engine, each with its reason (see "Failures that are not engine bugs"). A
+listed test that fails reports **XFAIL** and does not fail the run; one that
+passes reports **XPASS** and exits 1 until it is removed from the list. Every
+listed test must be in the manifest. Fixtures, references and fuzzy ranges are
+unchanged: a listed test is still rendered and compared like any other.
+
 ## Current selection: 1,100 CSS cases
 
 A further 1,000 cases have been added to the original 100. The existing cases
