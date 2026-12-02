@@ -41,8 +41,7 @@ COMPILER_DIR="${GEA_COMPILER_DIR:-$(resolve_package_dir @geastack/compiler)}"
 GEA_HOST_DIR="${GEA_HOST_DIR:-$(resolve_package_dir @geastack/host)}"
 GEA_ENGINE_DIR="${GEA_ENGINE_DIR:-$(resolve_package_dir @geastack/engine)}"
 GEA_ELEMENTS_DIR="${GEA_ELEMENTS_DIR:-$(resolve_package_dir @geastack/elements)}"
-GEA_GEAOS_PACKAGE_DIR="${GEA_GEAOS_PACKAGE_DIR:-$(resolve_package_dir @geastack/geaos)}"
-for required in CORE_DIR COMPILER_DIR GEA_HOST_DIR GEA_ENGINE_DIR GEA_ELEMENTS_DIR GEA_GEAOS_PACKAGE_DIR; do
+for required in CORE_DIR COMPILER_DIR GEA_HOST_DIR GEA_ENGINE_DIR GEA_ELEMENTS_DIR; do
   [[ -n "${!required}" && -d "${!required}" ]] || {
     echo "Cannot resolve required package for $required" >&2
     exit 1
@@ -52,7 +51,7 @@ done
 # Framework source set comes from the shared manifest (single source of truth;
 # the package decomposition updates it in one place).
 GEA_CORE="$CORE_DIR"
-export GEA_CORE GEA_HOST_DIR GEA_ENGINE_DIR GEA_ELEMENTS_DIR GEA_GEAOS_PACKAGE_DIR
+export GEA_CORE GEA_HOST_DIR GEA_ENGINE_DIR GEA_ELEMENTS_DIR
 # shellcheck source=/dev/null
 source "$CORE_DIR/gea_sources.sh"
 # The build lock and the app-metadata CLI moved out of @geastack/core (it
@@ -191,8 +190,8 @@ echo "Building web app '$APP_ID'..."
 
 # TSX -> JS (vite-plugin-gea) -> C++ (geatsc), mirroring the esp32 flags so the
 # simulator renders what the device would. NO --pixel-panel-endian: the browser
-# canvas reads the RGB565 framebuffer as native-endian u16. A non-empty prefix
-# compiles the selected application as one native program.
+# canvas reads the RGB565 framebuffer as native-endian u16. Every web module is
+# exactly one application.
 generate_one() {
   local root="$1" entry="$2" out_dir="$3"
   local extra=()
@@ -443,7 +442,6 @@ obj_prefix_add "$COMPILER_DIR" compiler
 obj_prefix_add "$GEA_HOST_DIR" host
 obj_prefix_add "$GEA_ENGINE_DIR" engine
 obj_prefix_add "$GEA_ELEMENTS_DIR" elements
-obj_prefix_add "$GEA_GEAOS_PACKAGE_DIR" geaos
 obj_prefix_add "$APP_DIR" app
 obj_prefix_add "$ROOT_DIR" ""
 

@@ -42,11 +42,10 @@ export GEA_CORE=../core/packages/core
 export GEA_ENGINE_DIR=../core/packages/engine
 export GEA_HOST_DIR=../core/packages/host
 export GEA_ELEMENTS_DIR=../core/packages/elements
-export GEA_GEAOS_PACKAGE_DIR=../core/packages/geaos
 ```
 
 The WPT builder uses `GEA_CORE`, not the device CLI's `GEA_CORE_DIR`. To return
-to installed packages, unset these five overrides before rebuilding. Inspect
+to installed packages, unset these four overrides before rebuilding. Inspect
 `dist/wpt-build.json` to verify the resolved paths, Emscripten version, and flags.
 A correct fix in a local checkout has no effect on a build using node_modules.
 

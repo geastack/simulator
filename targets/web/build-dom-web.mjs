@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   HOST_SHIM,
+  webResetTag,
   PRELOAD_MANIFEST_URL,
   assertGeaRuntime,
   buildAliases,
@@ -144,7 +145,7 @@ const harnessPlugin = {
     return id.split('?')[0] === harnessPath ? harnessSource : null
   },
   transformIndexHtml() {
-    return [{ tag: 'script', injectTo: 'head-prepend', children: HOST_SHIM }]
+    return [webResetTag(), { tag: 'script', injectTo: 'head-prepend', children: HOST_SHIM }]
   },
 }
 
