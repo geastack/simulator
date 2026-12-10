@@ -155,11 +155,12 @@ export function Lottie(props, disposer) {
   let disposed = false
 
   const emit = (name, payload) => props.subscriptions?.[name]?.(payload)
-  const bounds = () => segment ?? [0, program.frameCount - 1]
-  const length = () => bounds()[1] - bounds()[0] + 1
-  const frameAt = (t) => (direction === 'reverse' ? bounds()[1] - Math.floor(t) : bounds()[0] + Math.floor(t))
-  const timeAt = (f) => (direction === 'reverse' ? bounds()[1] - f : f - bounds()[0])
-  const inside = (marker, f) => f >= marker.from && f <= marker.to
+  // Segment and marker ends are exclusive, like lottie-web's playSegments.
+  const bounds = () => segment ?? [0, program.frameCount]
+  const length = () => bounds()[1] - bounds()[0]
+  const frameAt = (t) => (direction === 'reverse' ? bounds()[1] - 1 - Math.floor(t) : bounds()[0] + Math.floor(t))
+  const timeAt = (f) => (direction === 'reverse' ? bounds()[1] - 1 - f : f - bounds()[0])
+  const inside = (marker, f) => f >= marker.from && f < marker.to
 
   function paint() {
     if (program && canvas.width && canvas.height) draw(canvas, context, program, frame)
@@ -183,7 +184,8 @@ export function Lottie(props, disposer) {
         continue
       }
       played++
-      if (loop === true || played < Number(loop)) {
+      // A numeric loop counts repeats after the first play, as in lottie-web.
+      if (loop === true || played <= Number(loop)) {
         emit('loopCompleted')
         continue
       }
@@ -228,7 +230,7 @@ export function Lottie(props, disposer) {
     emit('stop')
   }
 
-  // Jumps and stops, like lottie-web's goToAndStop.
+  // Jumps and stops, like lottie-web's goToAndStop: the frame counts from the start of the current segment.
   function seek(target) {
     const f =
       typeof target === 'number'
@@ -241,7 +243,7 @@ export function Lottie(props, disposer) {
     pause()
     state = 'paused'
     const [from, to] = bounds()
-    const clamped = Math.min(to, Math.max(from, Math.round(f)))
+    const clamped = Math.min(to - 1, Math.max(from, from + Math.round(f)))
     time = timeAt(clamped)
     show(clamped)
   }

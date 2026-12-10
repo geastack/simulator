@@ -58,7 +58,7 @@ async function open(newPage, url, options) {
   }
   await page.clock.install()
   await page.goto(url)
-  await page.waitForFunction(() => events.filter(([, name]) => name === 'ready' || name === 'error').length === 9)
+  await page.waitForFunction(() => events.filter(([, name]) => name === 'ready' || name === 'error').length === 10)
   assert.deepEqual(await page.evaluate(() => events.filter(([, name]) => name === 'error')), [
     ['missing', 'error', 'Not a compiled Lottie program'],
   ])
@@ -107,11 +107,14 @@ async function verify(newPage, url) {
     [await count(page, 'heart', 'complete'), (await framesOf(page, 'heart')).at(-1), await state(page, 'heart')],
     [1, 47, 'completed'],
   )
+  // seek counts from the start of the current segment.
+  await page.evaluate(() => app.heart.seek(5))
+  assert.equal((await framesOf(page, 'heart')).at(-1), 17)
 
   await page.evaluate(() =>
     app.heart.playSegments([
-      [0, 11],
-      [12, 47],
+      [0, 12],
+      [12, 48],
     ]),
   )
   await page.clock.runFor(1700)
@@ -121,12 +124,13 @@ async function verify(newPage, url) {
   await page.clock.runFor(1600)
   assert.equal(await page.textContent('.status'), 'Saved')
 
-  // loop={2} plays twice: one loopCompleted, then complete.
+  // loop={2} repeats twice after the first play, as in lottie-web: two loopCompleted, then complete.
+  const loops = () => Promise.all([count(page, 'counted', 'loopCompleted'), count(page, 'counted', 'complete')])
   await page.evaluate(() => app.counted.play())
-  await page.clock.runFor(3900)
-  assert.deepEqual([await count(page, 'counted', 'loopCompleted'), await count(page, 'counted', 'complete')], [1, 0])
+  await page.clock.runFor(5900)
+  assert.deepEqual(await loops(), [2, 0])
   await page.clock.runFor(300)
-  assert.deepEqual([await count(page, 'counted', 'loopCompleted'), await count(page, 'counted', 'complete')], [1, 1])
+  assert.deepEqual(await loops(), [2, 1])
 
   // speed={2} plays 45 frames at 30 fps in 0.75 s.
   await page.evaluate(() => app.fast.play())
@@ -144,6 +148,63 @@ async function verify(newPage, url) {
     `reverse frames: ${reverse}`,
   )
   assert.deepEqual([reverse.at(-1), await count(page, 'reverse', 'complete')], [0, 1])
+
+  // The handle's setters and stop.
+  await page.evaluate(() => (events.length = 0))
+  await page.evaluate(() => app.fast.play())
+  await page.clock.runFor(200)
+  await page.evaluate(() => app.fast.stop())
+  const stopped = await framesOf(page, 'fast')
+  await page.clock.runFor(300)
+  assert.deepEqual(
+    [await state(page, 'fast'), stopped.at(-1), await count(page, 'fast', 'stop'), await framesOf(page, 'fast')],
+    ['stopped', 0, 1, stopped],
+  )
+
+  await page.evaluate(() => {
+    app.heart.setSpeed(3)
+    app.heart.playSegments([0, 48])
+  })
+  await page.clock.runFor(480)
+  assert.equal(await count(page, 'heart', 'complete'), 0)
+  await page.clock.runFor(100)
+  assert.equal(await count(page, 'heart', 'complete'), 1)
+
+  await page.evaluate(() => (events.length = 0))
+  await page.evaluate(() => {
+    app.heart.setSpeed(1)
+    app.heart.setDirection('reverse')
+    app.heart.playSegments([12, 48])
+  })
+  await page.clock.runFor(1300)
+  const backwards = await framesOf(page, 'heart')
+  // It starts on 47, where the last play ended, so the frame events run 46 down to 12.
+  assert.deepEqual([backwards[0], backwards.at(-1), await count(page, 'heart', 'complete')], [46, 12, 1])
+  assert.ok(
+    backwards.every((frame, i) => i === 0 || frame < backwards[i - 1]),
+    `heart frames: ${backwards}`,
+  )
+
+  await page.evaluate(() => (events.length = 0))
+  await page.evaluate(() => {
+    app.counted.setLoop(1)
+    app.counted.play()
+  })
+  await page.clock.runFor(3900)
+  assert.deepEqual(await loops(), [1, 0])
+  await page.clock.runFor(300)
+  assert.deepEqual(await loops(), [1, 1])
+
+  // A prop changed after mount: speed={this.reactiveSpeed}.
+  await page.evaluate(() => {
+    app.reactiveSpeed = 3
+    app.reactive.play()
+  })
+  await page.clock.runFor(450)
+  assert.equal(await count(page, 'reactive', 'complete'), 0)
+  await page.clock.runFor(100)
+  assert.equal(await count(page, 'reactive', 'complete'), 1)
+
   // A subscription that pauses stops the frames, not only the state.
   await page.evaluate(() => app.pausing.play())
   await page.clock.runFor(1000)
@@ -182,7 +243,7 @@ await withWebFixture(
       await new Promise((resolve, reject) => production.httpServer.close((error) => (error ? reject(error) : resolve())))
     }
     console.log(
-      'DOM Lottie: lottieRef, pixels at 1x and 2x, seek, segments, complete, loop count, speed, reverse and reduced motion passed in development and production',
+      'DOM Lottie: lottieRef, pixels at 1x and 2x, seek, segments, complete, loop count, speed, reverse, handle setters, prop changes and reduced motion passed in development and production',
     )
   },
   { fixtureDir },

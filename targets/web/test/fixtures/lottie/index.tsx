@@ -18,6 +18,8 @@ export class App extends Component {
   fast = null
   reverse = null
   pausing = null
+  reactive = null
+  reactiveSpeed = 1
   status = 'Tap to save'
 
   created() {
@@ -28,10 +30,10 @@ export class App extends Component {
     return (
       <div>
         <Lottie class="loader" src={loader} autoplay loop lottieRef={this.loader} subscriptions={track('loader')} />
-        <div class="heart-row" onClick={() => this.heart?.playSegments([12, 47])}>
+        <div class="heart-row" onClick={() => this.heart?.playSegments([12, 48])}>
           <Lottie class="heart" src={heart} lottieRef={this.heart} subscriptions={track('heart')} />
         </div>
-        <div class="check-row" onClick={() => this.check?.playSegments([0, 44])}>
+        <div class="check-row" onClick={() => this.check?.playSegments([0, 45])}>
           <Lottie
             class="check"
             src={check}
@@ -44,6 +46,7 @@ export class App extends Component {
         <Lottie class="fast" src={check} speed={2} lottieRef={this.fast} subscriptions={track('fast')} />
         <Lottie class="reverse" src={check} direction="reverse" lottieRef={this.reverse} subscriptions={track('reverse')} />
         <Lottie class="missing" src="/missing.bin" subscriptions={track('missing')} />
+        <Lottie class="reactive" src={check} speed={this.reactiveSpeed} lottieRef={this.reactive} subscriptions={track('reactive')} />
         <Lottie
           class="pausing"
           src={check}
