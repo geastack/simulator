@@ -434,6 +434,12 @@ export async function loadCompatTransform(coreRoot) {
   return import(pathToFileURL(entry).href)
 }
 
+export async function loadLottiePlugin(coreRoot) {
+  const entry = path.join(coreRoot, 'scripts/gea-vite-lottie-plugin.mjs')
+  if (!fs.existsSync(entry)) throw new Error(`@geastack/core is missing the Lottie plugin: ${entry}`)
+  return import(pathToFileURL(entry).href)
+}
+
 export async function loadDotEnvDefines(coreRoot) {
   const entry = path.join(coreRoot, 'scripts/dotenv-defines.mjs')
   if (!fs.existsSync(entry)) throw new Error(`@geastack/core is missing the dotenv defines: ${entry}`)

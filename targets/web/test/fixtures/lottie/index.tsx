@@ -1,4 +1,5 @@
-import { Component, Lottie, mount } from '@geastack/core'
+// The runtime path keeps core's `<Lottie src>` build pass away: this fixture feeds compiled .bin URLs directly.
+import { Component, Lottie, mount } from '@geastack/core/runtime'
 import loader from './loader.bin?url'
 import heart from './heart.bin?url'
 import check from './check.bin?url'
