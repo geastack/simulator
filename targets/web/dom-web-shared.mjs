@@ -318,6 +318,7 @@ export function createRuntimeBridgePlugin({ coreRoot, appDir }) {
   const runtimePath = path.join(coreRoot, 'runtime.ts')
   const hostRuntimePath = fileURLToPath(new URL('./dom-host-runtime.mjs', import.meta.url))
   const styleRuntimePath = fileURLToPath(new URL('./dom-style-units.mjs', import.meta.url))
+  const lottieRuntimePath = fileURLToPath(new URL('./dom-lottie.mjs', import.meta.url))
   const geaCoreDir = process.env.GEA_WEB_RUNTIME_DIR
     ? path.resolve(process.env.GEA_WEB_RUNTIME_DIR)
     : findPackageDirFrom('@geajs/core', [appDir, coreRoot].filter(Boolean))
@@ -347,7 +348,7 @@ export function styleValue(property, value) { return String(targetStyleValue(pro
 `
       }
       if (id !== RUNTIME_BRIDGE_RESOLVED) return null
-      const exports = `import ${q(styleRuntimePath)}\nexport * from ${q(runtimePath)}\nexport { fetchAsync, fetchReady, fetchResult, fetchRelease } from ${q(hostRuntimePath)}\n`
+      const exports = `import ${q(styleRuntimePath)}\nexport * from ${q(runtimePath)}\nexport { fetchAsync, fetchReady, fetchResult, fetchRelease } from ${q(hostRuntimePath)}\nexport { Lottie } from ${q(lottieRuntimePath)}\n`
       if (!geaCoreEntry) return exports
       return `${exports}export { Component, Store } from ${q(geaCoreEntry)}\n`
     },
@@ -558,6 +559,7 @@ export function createCompatPlugin(transformGeaEmbeddedCompatSource, babel = nul
       let out = transformGeaEmbeddedCompatSource(code, file)
       out = domComponentCompat(out, file, babel)
       out = domStyleCompat(out, file, babel)
+      out = domLottieRefCompat(out, file, babel)
       return out === code ? null : { code: out, map: null }
     },
   }
@@ -674,6 +676,40 @@ export function domComponentCompat(code, filename, babel) {
     else ast.program.body.unshift(t.importDeclaration([specifier], t.stringLiteral('gea-embedded')))
   }
   return generate(ast, { retainLines: false, jsescOption: { minimal: true } }, code).code
+}
+
+/**
+ * `lottieRef={this.heart}` -> `lottieRef={(handle) => { this.heart = handle }}`.
+ *
+ * @geajs/vite-plugin assigns `ref={this.x}` only on elements; a component
+ * attribute reaches the component as a read-only thunk (`() => this.heart`),
+ * so `<Lottie>` could read the field but never set it. Handing it a setter
+ * lets the component give its handle back once the animation is ready.
+ */
+function domLottieRefCompat(code, filename, babel) {
+  if (!babel || !code.includes('lottieRef')) return code
+  const { parser, traverse, generate, t } = babel
+  let ast
+  try {
+    ast = parser.parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'], sourceFilename: filename })
+  } catch {
+    return code
+  }
+  let changed = false
+  traverse(ast, {
+    JSXAttribute(path) {
+      const { name, value } = path.node
+      if (!t.isJSXIdentifier(name, { name: 'lottieRef' }) || !t.isJSXExpressionContainer(value)) return
+      const target = value.expression
+      if (!t.isMemberExpression(target) && !t.isIdentifier(target)) return
+
+      const handle = path.scope.generateUidIdentifier('handle')
+      const assign = t.expressionStatement(t.assignmentExpression('=', target, t.cloneNode(handle)))
+      value.expression = t.arrowFunctionExpression([handle], t.blockStatement([assign]))
+      changed = true
+    },
+  })
+  return changed ? generate(ast, { retainLines: false, jsescOption: { minimal: true } }, code).code : code
 }
 
 /**
