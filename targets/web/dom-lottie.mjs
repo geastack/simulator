@@ -4,6 +4,7 @@ import { bind, reactiveClassName, reactiveStyle } from '@geajs/core/compiler-run
 
 const MAGIC = 0x544f4c47
 const programs = new Map()
+let styled = false
 
 /** Reads a v1 program. Paths stay command and point arrays, so this runs without a canvas. */
 export function decodeLottie(bytes) {
@@ -128,7 +129,16 @@ function draw(canvas, context, program, frame) {
 }
 
 export function Lottie(props, disposer) {
+  // An unsized canvas lays out at its backing-store size, which the resize observer would keep multiplying by
+  // devicePixelRatio. By default it fills the width at the composition's aspect ratio; any author CSS beats :where().
+  if (!styled) {
+    styled = true
+    const style = document.createElement('style')
+    style.textContent = ':where(canvas[data-lottie]) { display: block; width: 100%; }'
+    document.head.append(style)
+  }
   const canvas = document.createElement('canvas')
+  canvas.dataset.lottie = ''
   const context = canvas.getContext('2d')
   let program = null
   let state = 'loading'
@@ -182,7 +192,8 @@ export function Lottie(props, disposer) {
     const previous = frame
     show(frameAt(time))
     for (const marker of program.markers) if (inside(marker, frame) && !inside(marker, previous)) emit('marker', marker.name)
-    request = requestAnimationFrame(tick)
+    // A subscription may have paused, stopped or seeked.
+    if (state === 'playing') request = requestAnimationFrame(tick)
   }
 
   function complete() {
@@ -305,6 +316,7 @@ export function Lottie(props, disposer) {
       if (disposed) return
 
       program = loaded
+      canvas.style.aspectRatio = `${program.width} / ${program.height}`
       segment = props.segment ?? null
       state = 'stopped'
       show(frameAt(0))

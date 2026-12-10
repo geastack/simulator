@@ -17,6 +17,7 @@ export class App extends Component {
   counted = null
   fast = null
   reverse = null
+  pausing = null
   status = 'Tap to save'
 
   created() {
@@ -43,6 +44,21 @@ export class App extends Component {
         <Lottie class="fast" src={check} speed={2} lottieRef={this.fast} subscriptions={track('fast')} />
         <Lottie class="reverse" src={check} direction="reverse" lottieRef={this.reverse} subscriptions={track('reverse')} />
         <Lottie class="missing" src="/missing.bin" subscriptions={track('missing')} />
+        <Lottie
+          class="pausing"
+          src={check}
+          lottieRef={this.pausing}
+          subscriptions={{
+            ...track('pausing'),
+            frame: (event) => {
+              events.push(['pausing', 'frame', event])
+              if (event.currentFrame >= 5) this.pausing?.pause()
+            },
+          }}
+        />
+        <div class="box">
+          <Lottie class="unsized" src={heart} subscriptions={track('unsized')} />
+        </div>
       </div>
     )
   }

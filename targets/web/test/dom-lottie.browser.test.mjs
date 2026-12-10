@@ -58,7 +58,7 @@ async function open(newPage, url, options) {
   }
   await page.clock.install()
   await page.goto(url)
-  await page.waitForFunction(() => events.filter(([, name]) => name === 'ready' || name === 'error').length === 7)
+  await page.waitForFunction(() => events.filter(([, name]) => name === 'ready' || name === 'error').length === 9)
   assert.deepEqual(await page.evaluate(() => events.filter(([, name]) => name === 'error')), [
     ['missing', 'error', 'Not a compiled Lottie program'],
   ])
@@ -144,6 +144,12 @@ async function verify(newPage, url) {
     `reverse frames: ${reverse}`,
   )
   assert.deepEqual([reverse.at(-1), await count(page, 'reverse', 'complete')], [0, 1])
+  // A subscription that pauses stops the frames, not only the state.
+  await page.evaluate(() => app.pausing.play())
+  await page.clock.runFor(1000)
+  const paused = await framesOf(page, 'pausing')
+  await page.clock.runFor(500)
+  assert.deepEqual([await state(page, 'pausing'), paused.at(-1), await framesOf(page, 'pausing')], ['paused', 5, paused])
   await page.close()
 
   // A device at 2x under reduced motion: autoplay holds, the backing store doubles, pixels still match.
@@ -151,6 +157,12 @@ async function verify(newPage, url) {
   await still.clock.runFor(500)
   assert.deepEqual([await state(still, 'loader'), await count(still, 'loader', 'play')], ['stopped', 0])
   assert.equal(await still.evaluate(() => document.querySelector('canvas.heart').width), 320)
+  // An unsized canvas fills its 100px box at the composition's aspect ratio and stays at 2x.
+  const unsized = () =>
+    still.evaluate(() => ['clientWidth', 'clientHeight', 'width', 'height'].map((key) => document.querySelector('canvas.unsized')[key]))
+  await still.waitForFunction(() => document.querySelector('canvas.unsized').width === 200)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.deepEqual(await unsized(), [100, 100, 200, 200])
   assert.ok(difference(reference('heart', 30), await seekAndRead(still, 'heart', 30)) <= 0.01)
   await still.evaluate(() => app.loader.play())
   assert.equal(await state(still, 'loader'), 'playing')
