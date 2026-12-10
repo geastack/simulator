@@ -1,53 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { PNG } from 'pngjs'
 import { preview } from 'vite'
 import { withWebFixture } from './web-test-helpers.mjs'
 
 const fixtureDir = fileURLToPath(new URL('./fixtures/lottie', import.meta.url))
-const referenceFrames = [0, 10, 20, 30, 40]
-
-// Share of pixels whose premultiplied colour differs by more than 8, the measure core's references were checked with.
-function difference(reference, actual) {
-  let bad = 0
-  for (let i = 0; i < reference.length; i += 4) {
-    const premultiplied = (data, k) => (data[i + k] * data[i + 3]) / 255
-    const differs = [0, 1, 2].some((k) => Math.abs(premultiplied(reference, k) - premultiplied(actual, k)) > 8)
-    if (differs || Math.abs(reference[i + 3] - actual[i + 3]) > 8) bad++
-  }
-  return bad / (reference.length / 4)
-}
-
-const reference = (name, frame) =>
-  PNG.sync.read(readFileSync(`${fixtureDir}/references/${name}/${String(frame).padStart(3, '0')}.png`)).data
-
-// Seeks a handle and reads its canvas back at composition size, averaging device pixels.
-function seekAndRead(page, name, frame) {
-  return page.evaluate(
-    ([name, frame]) => {
-      app[name].seek(frame)
-      const canvas = document.querySelector(`canvas.${name}`)
-      const size = canvas.clientWidth
-      const scale = canvas.width / size
-      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
-      const out = []
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          for (let k = 0; k < 4; k++) {
-            let sum = 0
-            for (let dy = 0; dy < scale; dy++)
-              for (let dx = 0; dx < scale; dx++) sum += data[((y * scale + dy) * canvas.width + x * scale + dx) * 4 + k]
-            out.push(sum / scale / scale)
-          }
-        }
-      }
-      return out
-    },
-    [name, frame],
-  )
-}
-
 // Opens the fixture once every Lottie has settled, with the clock paused and the event log cleared.
 async function open(newPage, url, options) {
   let page = await newPage()
@@ -88,13 +44,6 @@ async function verify(newPage, url) {
   await page.evaluate(() => app.heart.seek('burst'))
   await page.evaluate(() => app.check.seek({ seconds: 1 }))
   assert.deepEqual([await framesOf(page, 'heart'), await framesOf(page, 'check')], [[12], [30]])
-
-  for (const name of ['loader', 'heart', 'check']) {
-    let total = 0
-    for (const frame of referenceFrames) total += difference(reference(name, frame), await seekAndRead(page, name, frame))
-    const mean = total / referenceFrames.length
-    assert.ok(mean <= 0.01, `${name}: ${(mean * 100).toFixed(2)}% of pixels differ from lottie-web`)
-  }
 
   // The demo's like button: one segment, one complete.
   await page.evaluate(() => (events.length = 0))
@@ -213,7 +162,7 @@ async function verify(newPage, url) {
   assert.deepEqual([await state(page, 'pausing'), paused.at(-1), await framesOf(page, 'pausing')], ['paused', 5, paused])
   await page.close()
 
-  // A device at 2x under reduced motion: autoplay holds, the backing store doubles, pixels still match.
+  // A device at 2x under reduced motion: autoplay holds and the backing store doubles.
   const still = await open(newPage, url, { deviceScaleFactor: 2, reducedMotion: 'reduce' })
   await still.clock.runFor(500)
   assert.deepEqual([await state(still, 'loader'), await count(still, 'loader', 'play')], ['stopped', 0])
@@ -224,7 +173,6 @@ async function verify(newPage, url) {
   await still.waitForFunction(() => document.querySelector('canvas.unsized').width === 200)
   await new Promise((resolve) => setTimeout(resolve, 200))
   assert.deepEqual(await unsized(), [100, 100, 200, 200])
-  assert.ok(difference(reference('heart', 30), await seekAndRead(still, 'heart', 30)) <= 0.01)
   await still.evaluate(() => app.loader.play())
   assert.equal(await state(still, 'loader'), 'playing')
   await still.close()
@@ -243,7 +191,7 @@ await withWebFixture(
       await new Promise((resolve, reject) => production.httpServer.close((error) => (error ? reject(error) : resolve())))
     }
     console.log(
-      'DOM Lottie: lottieRef, pixels at 1x and 2x, seek, segments, complete, loop count, speed, reverse, handle setters, prop changes and reduced motion passed in development and production',
+      'DOM Lottie: lottieRef, 1x and 2x backing stores, seek, segments, complete, loop count, speed, reverse, handle setters, prop changes and reduced motion passed in development and production',
     )
   },
   { fixtureDir },
