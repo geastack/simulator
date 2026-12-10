@@ -42,6 +42,7 @@ import {
   loadCompatTransform,
   loadDotEnvDefines,
   loadGeaPlugin,
+  loadLottiePlugin,
   loadVite,
   parseCommonArgs,
   resolveApp,
@@ -89,6 +90,7 @@ let coreRoot
 let build
 let geaPlugin
 let transformGeaEmbeddedCompatSource
+let geaLottieVitePlugin
 let dotEnvDefines
 try {
   coreRoot = resolveCoreRoot({ appDir, scriptDir })
@@ -96,6 +98,7 @@ try {
   geaPlugin = await loadGeaPlugin(coreRoot)
   ;({ transformGeaEmbeddedCompatSource } = await loadCompatTransform(coreRoot))
   ;({ dotEnvDefines } = await loadDotEnvDefines(coreRoot))
+  ;({ geaLottieVitePlugin } = await loadLottiePlugin(coreRoot))
 } catch (error) {
   console.error(error.message)
   process.exit(1)
@@ -159,6 +162,7 @@ await build(await webViteConfig(coreRoot, appDir, 'build', {
   plugins: [
     harnessPlugin,
     createRuntimeBridgePlugin({ coreRoot, appDir }),
+    geaLottieVitePlugin(),
     createDotEnvPlugin(defines, loadBabel(coreRoot)),
     createCompatPlugin(transformGeaEmbeddedCompatSource, loadBabel(coreRoot)),
     withoutTsconfigWrite(geaPlugin()),
