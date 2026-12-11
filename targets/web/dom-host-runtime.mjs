@@ -65,6 +65,19 @@ export function installCanvasBatchMethods(contextType = globalThis.CanvasRenderi
 // app-owned RGB565 buffer blitted straight to the panel. The browser has no
 // 16-bit canvas, so each put expands `data16` into an RGBA ImageData kept
 // beside it (the same 565 -> 888 expansion the engine's fromRgb565 does).
+function expand565(src, dst) {
+  for (let i = 0, j = 0; i < src.length; i++, j += 4) {
+    const p = src[i]
+    const r = (p >> 11) & 31
+    const g = (p >> 5) & 63
+    const b = p & 31
+    dst[j] = (r << 3) | (r >> 2)
+    dst[j + 1] = (g << 2) | (g >> 4)
+    dst[j + 2] = (b << 3) | (b >> 2)
+    dst[j + 3] = 255
+  }
+}
+
 export function installImageData565(contextType = globalThis.CanvasRenderingContext2D) {
   if (!contextType || typeof contextType.prototype.createImageData565 === 'function') return
   const rgba = new WeakMap()
@@ -86,19 +99,30 @@ export function installImageData565(contextType = globalThis.CanvasRenderingCont
     value(image, ...rest) {
       const target = image && rgba.get(image)
       if (!target) return putImageData.call(this, image, ...rest)
-      const src = image.data16
-      const dst = target.data
-      for (let i = 0, j = 0; i < src.length; i++, j += 4) {
-        const p = src[i]
-        const r = (p >> 11) & 31
-        const g = (p >> 5) & 63
-        const b = p & 31
-        dst[j] = (r << 3) | (r >> 2)
-        dst[j + 1] = (g << 2) | (g >> 4)
-        dst[j + 2] = (b << 3) | (b >> 2)
-        dst[j + 3] = 255
-      }
+      expand565(image.data16, target.data)
       return putImageData.call(this, target, ...rest)
+    }
+  })
+  // `ctx.drawImageData(img, x, y, w, h)`: the whole image scaled into the box.
+  Object.defineProperty(contextType.prototype, 'drawImageData', {
+    configurable: true,
+    writable: true,
+    value(image, dx, dy, width, height) {
+      const target = image && rgba.get(image)
+      if (!target) return
+      if (!this.__geaScratch) this.__geaScratch = new OffscreenCanvas(1, 1)
+      const scratch = this.__geaScratch
+      if (scratch.width !== target.width || scratch.height !== target.height) {
+        scratch.width = target.width
+        scratch.height = target.height
+      }
+      expand565(image.data16, target.data)
+      scratch.getContext('2d').putImageData(target, 0, 0)
+      this.save()
+      this.globalAlpha = 1
+      this.imageSmoothingEnabled = false
+      this.drawImage(scratch, dx, dy, width, height)
+      this.restore()
     }
   })
 }
