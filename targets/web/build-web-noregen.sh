@@ -112,8 +112,15 @@ APP_DIR="$APP_ROOT"
 gea_acquire_heavy_build_lock "$HEAVY_BUILD_LOCK_PATH" web "$APP_ID"
 trap gea_release_heavy_build_lock EXIT
 
-# gea.webPreload is served by the dev server and written into the FS at start-up
-# (targets/web/web-preload.mjs, simulator/src/app-loader.ts), not packed here.
+# gea.targets.web.preload (and the older gea.webPreload): host folders at device
+# paths such as /sdcard or /nand. By default each entry is packed into
+# module.data so the module carries its files wherever it is hosted; an entry
+# with "pack": false is left out here and served by the dev server instead (see
+# targets/web/web-preload.mjs and simulator/src/app-loader.ts).
+PRELOAD_ARGS=()
+while IFS= read -r preload_arg; do
+  [[ -n "$preload_arg" ]] && PRELOAD_ARGS+=(--preload-file "$preload_arg")
+done < <(node "$ROOT_DIR/targets/web/web-preload.mjs" pack-args "$APP_DIR")
 
 # ABI settings come from the resolved package.json configuration.
 if [[ -z "${GEA_BUILD_CONFIG_JSON:-}" || ! -f "$GEA_BUILD_CONFIG_JSON" ]]; then
@@ -481,6 +488,7 @@ echo "  objects: $COMPILED compiled, $REUSED reused${SHARED_OBJ_DIR:+ (framework
 
 emcc $OPT \
   "${OBJ_FILES[@]}" \
+  "${PRELOAD_ARGS[@]+"${PRELOAD_ARGS[@]}"}" \
   -o "$DIST_DIR/module.js" \
   -s FORCE_FILESYSTEM=1 \
   -s ENVIRONMENT=web \
@@ -492,7 +500,11 @@ emcc $OPT \
   -s EXPORTED_RUNTIME_METHODS='["ccall","HEAPU8","HEAPU16"]'
 
 cp "$DIST_DIR/module.wasm" "$PUBLIC_DIR/module.wasm"
-rm -f "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
+if [[ -f "$DIST_DIR/module.data" ]]; then
+  cp "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
+else
+  rm -f "$PUBLIC_DIR/module.data"
+fi
 rm -f "$PUBLIC_DIR/module.js"
 
 echo "Done: $APP_ID web build complete -> $PUBLIC_DIR/module.wasm"

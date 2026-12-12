@@ -204,18 +204,21 @@ relative to `source` or the bare file name; `*` stays within one segment, `**`
 spans segments. Dot files are never served. The older top-level spelling
 `gea.webPreload` takes the same entries and is still read.
 
-- `gea simulate --renderer wasm`: the dev server serves the files from `source`
-  and the page writes them into the module's filesystem before `main` runs (an
-  Emscripten `preRun` holding a run dependency), so `Files.exists('/nand')` and
-  every read behave as on the board. Nothing is copied into the build and data
-  edits need only a page reload. Files are writable in memory; writes do not
-  reach the host.
+- `gea simulate --renderer wasm`: by default each entry is packed into the
+  module's `module.data` at link time (`exclude` applied), so the built module
+  carries its files wherever it is hosted, a static site included. Add
+  `"pack": false` to an entry to leave it out of `module.data`: the dev server
+  then serves it from `source` and the page writes it into the module's
+  filesystem before `main` runs, so data edits need only a page reload instead
+  of a relink (this needs the `gea simulate` server). Either way
+  `Files.exists('/nand')` and every read behave as on the board; files are
+  writable in memory and writes do not reach the host.
 - `gea dev` / DOM `gea simulate`: the files are plain HTTP resources at their
   device paths, read by the framework's file API.
 - `gea build --target web`: the files are copied into the site at their device
   paths.
 
-
+### Testing local compiler/runtime changes
 
 The installed dependency artifacts can differ from source checkouts. The DOM
 pipeline compiles JSX with `@geajs/vite-plugin` and runs on `@geajs/core`, both
