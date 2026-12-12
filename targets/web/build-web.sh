@@ -121,11 +121,15 @@ APP_DIR="$APP_ROOT"
 gea_acquire_heavy_build_lock "$HEAVY_BUILD_LOCK_PATH" web "$APP_ID"
 trap gea_release_heavy_build_lock EXIT
 
-# gea.webPreload (host folders at device paths such as /sdcard or /nand) is not
-# packed into the module: the dev server serves those files from their source
-# and simulator/src/app-loader.ts writes them into Emscripten's FS in preRun
-# (see targets/web/web-preload.mjs). Nothing is copied, and an edit to the data
-# needs no rebuild.
+# gea.targets.web.preload (and the older gea.webPreload): host folders at device
+# paths such as /sdcard or /nand. By default each entry is packed into
+# module.data so the module carries its files wherever it is hosted; an entry
+# with "pack": false is left out here and served by the dev server instead (see
+# targets/web/web-preload.mjs and simulator/src/app-loader.ts).
+PRELOAD_ARGS=()
+while IFS= read -r preload_arg; do
+  [[ -n "$preload_arg" ]] && PRELOAD_ARGS+=(--preload-file "$preload_arg")
+done < <(node "$ROOT_DIR/targets/web/web-preload.mjs" pack-args "$APP_DIR")
 
 # The CLI resolves the app manifest once for this native WASM build.
 # No app ID or inherited tuning variable selects the canvas ABI.
@@ -793,6 +797,7 @@ fi
 
 em++ $OPT \
   "${OBJ_FILES[@]}" \
+  "${PRELOAD_ARGS[@]+"${PRELOAD_ARGS[@]}"}" \
   -o "$DIST_DIR/module.js" \
   -s FORCE_FILESYSTEM=1 \
   -s ENVIRONMENT=web \
@@ -813,8 +818,11 @@ if [[ -f "$DIST_DIR/module.aw.js" ]]; then
 else
   rm -f "$PUBLIC_DIR/module.aw.js"
 fi
-# A module.data left by an older build that packed webPreload would be stale.
-rm -f "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
+if [[ -f "$DIST_DIR/module.data" ]]; then
+  cp "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
+else
+  rm -f "$PUBLIC_DIR/module.data"
+fi
 rm -f "$PUBLIC_DIR/module.js"
 
 echo "Done: $APP_ID web build complete -> $PUBLIC_DIR/module.wasm"

@@ -19,11 +19,15 @@
 // the path relative to `source` and against the bare file name; `*` matches
 // within one path segment, `**` across segments. Dot files are never served.
 //
+// WASM simulator: by default every entry is packed into the module's
+// `module.data` at link time (emcc --preload-file, `exclude` applied), so the
+// built module carries its files wherever it is hosted, a static site included.
+// An entry with `"pack": false` is not packed: the `gea simulate` dev server
+// serves it from `source` and simulator/src/app-loader.ts writes it into
+// Emscripten's FS in preRun, so data edits need only a reload, not a relink.
+//
 // The DOM targets serve these at their device paths over HTTP (dev-web.mjs,
-// build-dom-web.mjs). The WASM simulator gets the same files from the dev server
-// at start-up and writes them into Emscripten's FS before main runs (see
-// simulator/src/app-loader.ts); the files are read from `source` on request, so
-// nothing is copied and an edit needs no rebuild.
+// build-dom-web.mjs); `pack` does not apply there.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -75,9 +79,29 @@ export function readWebPreload(manifest, appDir) {
       .map((pattern) => String(pattern).trim().replace(/^\.?\/+/, ''))
       .filter(Boolean)
       .map(globToRegExp)
-    mounts.push({ dir, target, exclude })
+    mounts.push({ dir, target, exclude, pack: item.pack !== false })
   }
   return mounts
+}
+
+// emcc --preload-file takes `<host>@<device>`; a literal `@` is written `@@`.
+const emccPath = (value) => value.replace(/@/g, '@@')
+
+/**
+ * The emcc `--preload-file` operands for the packed entries. A mount without
+ * excludes is one directory operand; one with excludes lists its files, since
+ * emcc's own --exclude-file is global and matches whole host paths.
+ */
+export function webPreloadPackArgs(mounts) {
+  const args = []
+  for (const mount of mounts.filter((m) => m.pack)) {
+    if (!mount.exclude.length || fs.statSync(mount.dir).isFile()) {
+      args.push(`${emccPath(mount.dir)}@${emccPath(mount.target)}`)
+      continue
+    }
+    for (const file of webPreloadFiles([mount])) args.push(`${emccPath(file.file)}@${emccPath(file.path)}`)
+  }
+  return args
 }
 
 /** `rel` is the posix path relative to the mount's source. */
@@ -149,6 +173,14 @@ export function sendWebPreloadFile(req, res, { file, size }) {
   }
 }
 
+// `node web-preload.mjs pack-args <app dir>`: one --preload-file operand per
+// line, for build-web.sh.
+if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname && process.argv[2] === 'pack-args') {
+  const appDir = path.resolve(process.argv[3] || '.')
+  const manifest = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).gea
+  for (const arg of webPreloadPackArgs(readWebPreload(manifest, appDir))) console.log(arg)
+}
+
 export const WASM_PRELOAD_PREFIX = '/__gea/preload/'
 
 /**
@@ -157,9 +189,11 @@ export const WASM_PRELOAD_PREFIX = '/__gea/preload/'
  *   GET /__gea/preload/<app>.json        -> { files: [{ path, size }] }
  *   GET /__gea/preload/<app>/<device path> -> the file
  *
- * An app without mounts answers an empty list, so the page never has to guess.
+ * Only `pack: false` entries are served; packed ones are already in module.data.
+ * An app without such mounts answers an empty list, so the page never has to guess.
  */
-export function webPreloadVitePlugin(apps) {
+export function webPreloadVitePlugin(appMounts) {
+  const apps = Object.fromEntries(Object.entries(appMounts).map(([id, mounts]) => [id, mounts.filter((m) => !m.pack)]))
   const middleware = (req, res, next) => {
     const url = decodeURIComponent((req.url || '/').split('?')[0])
     if (!url.startsWith(WASM_PRELOAD_PREFIX) || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
