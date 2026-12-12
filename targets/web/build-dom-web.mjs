@@ -50,6 +50,7 @@ import {
   webPreloadMounts,
   withoutTsconfigWrite,
 } from './dom-web-shared.mjs'
+import { isWebPreloadExcluded } from './web-preload.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -177,18 +178,20 @@ await build(await webViteConfig(coreRoot, appDir, 'build', {
 }))
 
 // ---- the app's device files, emitted at their device paths -----------------
-function copyDir(srcDir, dstDir) {
+function copyDir(mount, srcDir, dstDir, rel) {
   fs.mkdirSync(dstDir, { recursive: true })
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name
+    if (isWebPreloadExcluded(mount, childRel)) continue
     const src = path.join(srcDir, entry.name)
     const dst = path.join(dstDir, entry.name)
-    if (entry.isDirectory()) copyDir(src, dst)
+    if (entry.isDirectory()) copyDir(mount, src, dst, childRel)
     else if (entry.isFile()) fs.copyFileSync(src, dst)
   }
 }
 for (const mount of preloadMounts) {
-  copyDir(mount.dir, path.join(outDir, mount.urlPrefix.replace(/^\/+/, '')))
+  copyDir(mount, mount.dir, path.join(outDir, mount.urlPrefix.replace(/^\/+/, '')), '')
 }
 fs.writeFileSync(
   path.join(outDir, PRELOAD_MANIFEST_URL.replace(/^\/+/, '')),

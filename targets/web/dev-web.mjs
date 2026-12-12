@@ -29,6 +29,7 @@
 //      PORT           default port
 
 import { emulatorHtml, emulatorOptions, EMULATOR_PATH } from './dom-emulator.mjs'
+import { resolveWebPreloadFile, sendWebPreloadFile } from './web-preload.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -166,27 +167,9 @@ const harnessPlugin = {
 
       // webPreload: /sdcard/books/x.epub -> <app>/books/x.epub, with Range
       // support because the framework's readFileRange is a ranged read.
-      for (const mount of preloadMounts) {
-        if (url !== mount.urlPrefix && !url.startsWith(`${mount.urlPrefix}/`)) continue
-        const rel = decodeURIComponent(url.slice(mount.urlPrefix.length).replace(/^\/+/, ''))
-        const file = path.resolve(mount.dir, rel)
-        if (!file.startsWith(mount.dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue
-        const size = fs.statSync(file).size
-        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
-        res.setHeader('Content-Type', 'application/octet-stream')
-        res.setHeader('Accept-Ranges', 'bytes')
-        if (range) {
-          const start = Number(range[1])
-          const end = Math.min(range[2] === '' ? size - 1 : Number(range[2]), size - 1)
-          res.statusCode = 206
-          res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
-          res.setHeader('Content-Length', String(end - start + 1))
-          fs.createReadStream(file, { start, end }).pipe(res)
-        } else {
-          res.statusCode = 200
-          res.setHeader('Content-Length', String(size))
-          fs.createReadStream(file).pipe(res)
-        }
+      const preloaded = resolveWebPreloadFile(preloadMounts, decodeURIComponent(url))
+      if (preloaded) {
+        sendWebPreloadFile(req, res, preloaded)
         return
       }
       next()
