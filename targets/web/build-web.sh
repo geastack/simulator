@@ -121,29 +121,11 @@ APP_DIR="$APP_ROOT"
 gea_acquire_heavy_build_lock "$HEAVY_BUILD_LOCK_PATH" web "$APP_ID"
 trap gea_release_heavy_build_lock EXIT
 
-# Optional development fixtures can be mounted into Emscripten's virtual
-# filesystem. This keeps simulator paths identical to hardware storage paths.
-PRELOAD_ARGS=()
-while IFS=$'\t' read -r preload_source preload_target; do
-  [[ -n "$preload_source" && -n "$preload_target" ]] || continue
-  preload_path="$APP_DIR/$preload_source"
-  if [[ ! -e "$preload_path" ]]; then
-    echo "Skipping missing web preload: $preload_path" >&2
-    continue
-  fi
-  PRELOAD_ARGS+=(--preload-file "$preload_path@$preload_target")
-done < <(node -e '
-  try {
-    const manifest = require(process.argv[1])
-    const entries = manifest?.gea?.webPreload
-    if (!Array.isArray(entries)) process.exit(0)
-    for (const entry of entries) {
-      const source = String(entry?.source || "").trim()
-      const target = String(entry?.target || "").trim()
-      if (source && target) console.log(`${source}\t${target}`)
-    }
-  } catch {}
-' "$APP_DIR/package.json")
+# gea.webPreload (host folders at device paths such as /sdcard or /nand) is not
+# packed into the module: the dev server serves those files from their source
+# and simulator/src/app-loader.ts writes them into Emscripten's FS in preRun
+# (see targets/web/web-preload.mjs). Nothing is copied, and an edit to the data
+# needs no rebuild.
 
 # The CLI resolves the app manifest once for this native WASM build.
 # No app ID or inherited tuning variable selects the canvas ABI.
@@ -811,7 +793,6 @@ fi
 
 em++ $OPT \
   "${OBJ_FILES[@]}" \
-  "${PRELOAD_ARGS[@]+"${PRELOAD_ARGS[@]}"}" \
   -o "$DIST_DIR/module.js" \
   -s FORCE_FILESYSTEM=1 \
   -s ENVIRONMENT=web \
@@ -832,11 +813,8 @@ if [[ -f "$DIST_DIR/module.aw.js" ]]; then
 else
   rm -f "$PUBLIC_DIR/module.aw.js"
 fi
-if [[ -f "$DIST_DIR/module.data" ]]; then
-  cp "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
-else
-  rm -f "$PUBLIC_DIR/module.data"
-fi
+# A module.data left by an older build that packed webPreload would be stale.
+rm -f "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
 rm -f "$PUBLIC_DIR/module.js"
 
 echo "Done: $APP_ID web build complete -> $PUBLIC_DIR/module.wasm"

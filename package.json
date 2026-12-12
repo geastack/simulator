@@ -1,6 +1,6 @@
 {
   "name": "@geastack/simulator",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "DOM emulator and web development with HMR for GeaStack apps, plus an optional WebAssembly device renderer.",
   "license": "Apache-2.0",
   "type": "module",
@@ -30,6 +30,7 @@
     "targets/web/build-dom-web.mjs",
     "targets/web/dev-web.mjs",
     "targets/web/dom-web-shared.mjs",
+    "targets/web/web-preload.mjs",
     "targets/web/dom-host-runtime.mjs",
     "targets/web/dom-audio-runtime.mjs",
     "targets/web/dom-audio-worker.mjs",

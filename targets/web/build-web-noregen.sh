@@ -112,29 +112,8 @@ APP_DIR="$APP_ROOT"
 gea_acquire_heavy_build_lock "$HEAVY_BUILD_LOCK_PATH" web "$APP_ID"
 trap gea_release_heavy_build_lock EXIT
 
-# Optional development fixtures can be mounted into Emscripten's virtual
-# filesystem. This keeps simulator paths identical to hardware storage paths.
-PRELOAD_ARGS=()
-while IFS=$'\t' read -r preload_source preload_target; do
-  [[ -n "$preload_source" && -n "$preload_target" ]] || continue
-  preload_path="$APP_DIR/$preload_source"
-  if [[ ! -e "$preload_path" ]]; then
-    echo "Skipping missing web preload: $preload_path" >&2
-    continue
-  fi
-  PRELOAD_ARGS+=(--preload-file "$preload_path@$preload_target")
-done < <(node -e '
-  try {
-    const manifest = require(process.argv[1])
-    const entries = manifest?.gea?.webPreload
-    if (!Array.isArray(entries)) process.exit(0)
-    for (const entry of entries) {
-      const source = String(entry?.source || "").trim()
-      const target = String(entry?.target || "").trim()
-      if (source && target) console.log(`${source}\t${target}`)
-    }
-  } catch {}
-' "$APP_DIR/package.json")
+# gea.webPreload is served by the dev server and written into the FS at start-up
+# (targets/web/web-preload.mjs, simulator/src/app-loader.ts), not packed here.
 
 # ABI settings come from the resolved package.json configuration.
 if [[ -z "${GEA_BUILD_CONFIG_JSON:-}" || ! -f "$GEA_BUILD_CONFIG_JSON" ]]; then
@@ -502,7 +481,6 @@ echo "  objects: $COMPILED compiled, $REUSED reused${SHARED_OBJ_DIR:+ (framework
 
 emcc $OPT \
   "${OBJ_FILES[@]}" \
-  "${PRELOAD_ARGS[@]+"${PRELOAD_ARGS[@]}"}" \
   -o "$DIST_DIR/module.js" \
   -s FORCE_FILESYSTEM=1 \
   -s ENVIRONMENT=web \
@@ -514,11 +492,7 @@ emcc $OPT \
   -s EXPORTED_RUNTIME_METHODS='["ccall","HEAPU8","HEAPU16"]'
 
 cp "$DIST_DIR/module.wasm" "$PUBLIC_DIR/module.wasm"
-if [[ -f "$DIST_DIR/module.data" ]]; then
-  cp "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
-else
-  rm -f "$PUBLIC_DIR/module.data"
-fi
+rm -f "$DIST_DIR/module.data" "$PUBLIC_DIR/module.data"
 rm -f "$PUBLIC_DIR/module.js"
 
 echo "Done: $APP_ID web build complete -> $PUBLIC_DIR/module.wasm"

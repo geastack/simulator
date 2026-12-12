@@ -177,10 +177,45 @@ a device; browser layout is the browser's own layout implementation.
 | Device audio volume | Fixed readback, no-op setter |
 | Battery, heap/PSRAM/stack, Wi-Fi | Simulated values: battery 87%, memory 0, Wi-Fi `web`/loopback with empty scan results |
 | Camera host | Unavailable; opening/recording fail and capture returns -1; no browser-camera bridge |
-| `webPreload` files | Read-only HTTP files at the declared device paths, with range reads in dev |
+| `gea.targets.web.preload` files | Read-only HTTP files at the declared device paths, with range reads in dev |
 | Device filesystem writes, native image handles | Unsupported; failure/empty results |
 
-### Testing local compiler/runtime changes
+### Device storage (`/sdcard`, `/nand`)
+
+A board app often reads its data from the device's storage. Declare which host
+folders appear at which device paths for the web target:
+
+```json
+"gea": {
+  "targets": {
+    "web": {
+      "preload": [
+        { "source": "books", "target": "/sdcard/books" },
+        { "source": "../data", "target": "/nand/game/DATA", "exclude": ["*.mov", "cache/**"] }
+      ]
+    }
+  }
+}
+```
+
+`source` is relative to the app directory (it may lie outside it); `target` is
+the absolute device path the app opens. `exclude` patterns match the path
+relative to `source` or the bare file name; `*` stays within one segment, `**`
+spans segments. Dot files are never served. The older top-level spelling
+`gea.webPreload` takes the same entries and is still read.
+
+- `gea simulate --renderer wasm`: the dev server serves the files from `source`
+  and the page writes them into the module's filesystem before `main` runs (an
+  Emscripten `preRun` holding a run dependency), so `Files.exists('/nand')` and
+  every read behave as on the board. Nothing is copied into the build and data
+  edits need only a page reload. Files are writable in memory; writes do not
+  reach the host.
+- `gea dev` / DOM `gea simulate`: the files are plain HTTP resources at their
+  device paths, read by the framework's file API.
+- `gea build --target web`: the files are copied into the site at their device
+  paths.
+
+
 
 The installed dependency artifacts can differ from source checkouts. The DOM
 pipeline compiles JSX with `@geajs/vite-plugin` and runs on `@geajs/core`, both

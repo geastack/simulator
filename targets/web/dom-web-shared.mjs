@@ -28,6 +28,7 @@
 // Nothing here is C++-specific: no lib mode, no IR, no module graph, no geatsc.
 
 import { domStyleCompat } from './dom-style-transform.mjs'
+import { isWebPreloadExcluded, readWebPreload } from './web-preload.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -726,31 +727,24 @@ export function loadBabel(coreRoot) {
  * host shim below fetches.
  */
 export function webPreloadMounts(app) {
-  const list = Array.isArray(app.gea?.webPreload) ? app.gea.webPreload : []
-  const mounts = []
-  for (const item of list) {
-    if (!item || !item.source || !item.target) continue
-    const dir = path.resolve(app.appDir, item.source)
-    if (!fs.existsSync(dir)) continue
-    const target = item.target.startsWith('/') ? item.target : `/${item.target}`
-    mounts.push({ dir, urlPrefix: target.replace(/\/+$/, '') })
-  }
-  return mounts
+  return readWebPreload(app.gea, app.appDir).map((mount) => ({ ...mount, urlPrefix: mount.target }))
 }
 
 /** `{ "<url dir>": ["file", ...] }` — the directory listing `image.listFiles` answers from. */
 export function webPreloadManifest(mounts) {
   const manifest = {}
-  const walk = (dir, urlDir) => {
+  const walk = (mount, dir, urlDir, rel) => {
     const names = []
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue
-      if (entry.isDirectory()) walk(path.join(dir, entry.name), `${urlDir}/${entry.name}`)
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name
+      if (isWebPreloadExcluded(mount, childRel)) continue
+      if (entry.isDirectory()) walk(mount, path.join(dir, entry.name), `${urlDir}/${entry.name}`, childRel)
       else if (entry.isFile()) names.push(entry.name)
     }
     manifest[urlDir] = names
   }
-  for (const mount of mounts) walk(mount.dir, mount.urlPrefix)
+  for (const mount of mounts) walk(mount, mount.dir, mount.urlPrefix, '')
   return manifest
 }
 
