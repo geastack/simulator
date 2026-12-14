@@ -74,10 +74,10 @@
     "postcss-value-parser": "4.2.0"
   },
   "dependencies": {
-    "@geastack/core": "^0.1.92",
+    "@geastack/core": "^0.1.96",
     "@geastack/elements": "^0.1.10",
-    "@geastack/engine": "^0.1.60",
-    "@geastack/host": "^0.1.41",
+    "@geastack/engine": "^0.1.64",
+    "@geastack/host": "^0.1.43",
     "vite": "^8.0.0"
   }
 }
