@@ -118,9 +118,16 @@ export function installImageData565(contextType = globalThis.CanvasRenderingCont
       }
       expand565(image.data16, target.data)
       scratch.getContext('2d').putImageData(target, 0, 0)
+      // A globalAlpha below 1: the image at that alpha over a backdrop of the
+      // fillStyle colour (a fade to it), as on a board.
+      const alpha = this.globalAlpha
       this.save()
-      this.globalAlpha = 1
       this.imageSmoothingEnabled = false
+      if (alpha < 1) {
+        this.globalAlpha = 1
+        this.fillRect(dx, dy, width, height)
+        this.globalAlpha = alpha
+      } else this.globalAlpha = 1
       this.drawImage(scratch, dx, dy, width, height)
       this.restore()
     }
