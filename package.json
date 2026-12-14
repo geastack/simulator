@@ -1,6 +1,6 @@
 {
   "name": "@geastack/simulator",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "description": "DOM emulator and web development with HMR for GeaStack apps, plus an optional WebAssembly device renderer.",
   "license": "Apache-2.0",
   "type": "module",
@@ -74,10 +74,10 @@
     "postcss-value-parser": "4.2.0"
   },
   "dependencies": {
-    "@geastack/core": "^0.1.63",
-    "@geastack/elements": "^0.1.6",
-    "@geastack/engine": "^0.1.30",
-    "@geastack/host": "^0.1.15",
+    "@geastack/core": "^0.1.92",
+    "@geastack/elements": "^0.1.10",
+    "@geastack/engine": "^0.1.60",
+    "@geastack/host": "^0.1.41",
     "vite": "^8.0.0"
   }
 }
