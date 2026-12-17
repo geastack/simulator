@@ -79,6 +79,10 @@ function expand565(src, dst) {
 }
 
 export function installImageData565(contextType = globalThis.CanvasRenderingContext2D) {
+  // Browser ImageData565 words are standard RGB565. Preserve the same
+  // integer truncation as the native helpers for 16-bit and paired writes.
+  globalThis.native565 = globalThis.standard565 = word => word & 0xffff
+  globalThis.native565Pair = globalThis.standard565Pair = pair => pair | 0
   if (!contextType || typeof contextType.prototype.createImageData565 === 'function') return
   const rgba = new WeakMap()
   Object.defineProperty(contextType.prototype, 'createImageData565', {
