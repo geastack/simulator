@@ -32,6 +32,7 @@
     "targets/web/dom-web-shared.mjs",
     "targets/web/web-preload.mjs",
     "targets/web/dom-host-runtime.mjs",
+    "targets/web/dom-lottie.mjs",
     "targets/web/dom-audio-runtime.mjs",
     "targets/web/dom-audio-worker.mjs",
     "targets/web/dom-style-units.mjs",

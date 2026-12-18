@@ -1,0 +1,6 @@
+{
+  "name": "lottie-fixture",
+  "private": true,
+  "type": "module",
+  "gea": { "id": "lottie-fixture", "entry": "index.tsx", "runtime": "gea", "targets": { "web": true } }
+}
