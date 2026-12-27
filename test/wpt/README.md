@@ -72,6 +72,13 @@ and **2** means a rendering/infrastructure error in the
 results. Early setup errors also exit nonzero. Skips remain visible and do not
 count as passes. A passing run says nothing about skipped or unimported tests.
 
+`expected-failures.json` lists the runnable tests that fail for reasons outside
+the engine, each with its reason (see "Failures that are not engine bugs"). A
+listed test that fails reports **XFAIL** and does not fail the run; one that
+passes reports **XPASS** and exits 1 until it is removed from the list. Every
+listed test must be in the manifest. Fixtures, references and fuzzy ranges are
+unchanged: a listed test is still rendered and compared like any other.
+
 ## Current selection: 1,100 CSS cases
 
 A further 1,000 cases have been added to the original 100. The existing cases
@@ -151,16 +158,18 @@ unrelated failed unit probe does not block that comparison.
 
 ## Current adapter scope
 
-* Standards-mode HTML, `html`/`body`/`div`/`span`/`section`, IDs/classes, inline
-  declarations, embedded and linked stylesheets. ASCII/degree text and all
+* Standards-mode HTML, `html`/`body`/`div`/`span`/`section`/`strong`/`aside`/`article`,
+  the unknown elements `flexbox`/`grid`/`container`/`item`, IDs/classes, inline
+  declarations, embedded and linked stylesheets. ASCII, degree and ellipsis (U+2026) text and all
   source whitespace are transported to the native layout engine. Comments do
   not interrupt a contiguous CSS text sequence.
 * 800 × 600 CSS pixels, DPR 1: the WPT viewport, not the physical board viewport.
   Pixel storage and rasterization use the simulator's embedded RGB565 path.
 * HTML body margins and root text color are installed at Gea's default-style
   priority, below author styles. The display list paints onto a white viewport.
-  Paragraph display and `1em` block margins are registered as UA element rules
-  by the test bridge. The shared cascade keeps them below author rules,
+  Paragraph display and `1em` block margins, bold `strong`, and inline display
+  for the unknown elements (HTML makes them `HTMLUnknownElement`) are registered
+  as UA element rules by the test bridge. The shared cascade keeps them below author rules,
   including universal selectors; the engine does not install HTML defaults.
   Selector lists are split for the native one-selector-per-rule API. Simple
   element/class selectors use their corresponding native registration APIs.
@@ -178,10 +187,15 @@ unrelated failed unit probe does not block that comparison.
   a fresh tree and an initial layout/paint. This first version has no animation
   or mutation lifecycle and does not exercise the TSX compiler/app loader.
 * Scripts, further HTML defaults and display modes, text outside
-  the native ASCII/degree repertoire, XHTML, image assets,
+  the ASCII/degree/ellipsis repertoire, XHTML, image assets,
   at-rules other than basic TrueType/WOFF1 `@font-face`, `!important`, quirks mode, compound HTML/body selectors and unsupported
   HTML are explicit skips.
   These are adapter limitations, not evidence that the engine cannot support them.
+* `display` declarations are transported for `block`, `flex`, `grid`, `none`,
+  `flow-root`, `list-item`, `inline`, `inline-block`, `inline-flex` and
+  `inline-grid`; any other value is
+  a skip. Whatever the engine does not implement for these values (such as
+  list markers) shows up as a failure, not a skip.
 * Apart from that disclosed color normalization, CSS properties and values are
   sent unchanged to the engine. The imported corpus includes
   interactions with features such as floats, flex-flow and order. A failure
@@ -381,10 +395,24 @@ behavior. Collapsible whitespace does not create flex/grid items or empty
 lines between block elements. A regression covers consecutive whitespace nodes
 separated by comments, which initially displaced ten previously passing cases.
 
-The default serif font is pinned upstream Gentium Plus. Its WOFF1 wrapper is
-decoded losslessly into SFNT tables, with bounds and checksums validated.
-Independent tests compare every decoded table with its source and verify the
-complete SFNT checksum. Pinned Ahem is also available as an installed test font.
+The default serif font is Liberation Serif 2.1.5 from `test/wpt/fonts`, the
+rig's own font directory. Upstream WPT pins no default font, and its guidelines
+say tests must not rely on system font metrics, but some tests do: their
+references were made in browsers whose default serif is Times New Roman or a
+font with matching metrics. Liberation Serif is metric-compatible with Times New
+Roman. Compared with the previous default (upstream Gentium Plus), it fixes
+`align-self-static-position-003` and removes the font-caused differences in
+`align-self-static-position-007` and `block-justify-self`, with no regressions.
+It is unmodified, pinned by SHA-256 in `fonts.mjs`, and distributed under the
+SIL Open Font License 1.1 in `fonts/LICENSE-Liberation.txt`.
+Upstream Gentium Plus is still available to tests that load it by name; its
+WOFF1 wrapper is decoded losslessly into SFNT tables, with bounds and checksums
+validated. Independent tests compare every decoded table with its source and
+verify the complete SFNT checksum. Pinned Ahem is also available as an installed
+test font. Documents that name the generic `monospace` family also load DejaVu
+Sans Mono 2.35 from `test/wpt/fonts` (upstream WPT pins no monospace font). It
+is unmodified, pinned by SHA-256 in `fonts.mjs`, and distributed under the
+Bitstream Vera license in `fonts/LICENSE-DejaVu.txt`.
 Font variants, general font matching/shaping, paragraph defaults, additional
 display modes and other character repertoires still need work.
 
@@ -2520,3 +2548,502 @@ The native text-coverage parity, text-background integration, first-line, and
 transformed-rounded-rect suites pass. The adapter/font suite has 20 passing
 checks. Work stops here at the user's request; remaining failures are preserved
 for a later session.
+
+## Ahem without antialiasing and right-to-left static positions (2026-10-21)
+
+The bridge now asks the engine to rasterize Ahem without antialiasing, as
+browser reftest harnesses do (Gecko's `gfx.font_rendering.ahem_antialias_none`).
+Ahem's ascent is 0.8em, so at sizes that are not multiples of 5px its square
+glyphs start between pixel rows: at 16px the antialiased glyph covered 80% of
+its top row and 20% of the row below its line box, enough to show a red span
+beneath it or tint an adjacent border. The engine still owns all metrics and
+coverage; `generated::runtimeTtfFontAntialiased` (weak, true by default) only
+thresholds the family's coverage at 50% when each glyph is rasterized. Other
+fonts, including the Gentium Plus default whose `gasp` table also requests no
+grayscale at 9-16ppem, keep antialiasing.
+
+Three shared-engine corrections accompany it:
+
+- A block-level absolute box placed after content on its line takes its static
+  position on the next line at its block's inline-start edge, the right edge in
+  a right-to-left block (CSS 2.2 10.3.7).
+- An inline box whose content fits one line no longer applies `text-align`
+  inside itself; the line that holds it aligns it as a whole. A `direction: rtl`
+  span in a left-to-right line had moved its content across the line.
+- A contentless inline box on a line (nothing in flow, nothing painted, no
+  authored size) takes its font's content area, so a positioned one gives its
+  absolute children the right containing block. It still adds no height to its
+  line, and on a zero-height line (CSS 2.2 9.4.2) it stays at the line's top. As
+  a flex or grid item it is blockified and stays empty.
+
+The complete forced run moves from **869 PASS, 231 FAIL** to **874 PASS, 226 FAIL**
+with no regressions: `htb-ltr-ltr`, `htb-ltr-rtl.tentative`,
+`htb-rtl-ltr.tentative`, `htb-rtl-rtl` and
+`nested-inline-abspos-child-with-siblings` pass. Pixel counts change in 14
+failing vertical writing-mode cases and two forced line-clamp cases (seams
+removed); their statuses do not. The 24 vertical `css-position` failures
+need vertical inline layout, writing-mode-aware logical properties and vertical
+multicolumn fragmentation, which the engine does not implement.
+
+## Vertical writing-mode flows and flow-relative properties (2026-10-21)
+
+The engine now lays out vertical inline content. A `vertical-lr` or
+`vertical-rl` block container with inline content or columns, whose subtree
+holds only elements and text in that one writing mode, becomes a vertical flow.
+Its subtree is rotated into the logical frame (boxes, sizes, sides, insets and
+auto margins), laid out by the horizontal block, inline and multicolumn code,
+and transposed back. Its text draws as columns of glyphs turned clockwise.
+Absolute boxes whose containing block lies in the flow are placed in the logical
+frame. Columns stack across the block axis. Flex and grid containers, line
+clamps, replaced content and mixed writing modes keep the previous path.
+
+Flow-relative properties in stylesheet rules (`inset-inline-start`,
+`margin-block-end`, `inline-size`, ...) now map by each element's own writing
+mode and direction ([CSS Logical 4](https://drafts.csswg.org/css-logical-1/#box)),
+not always as horizontal-tb ltr. Inline styles and the compiler's static
+mapping still use horizontal-tb ltr.
+
+Horizontal corrections the same tests needed:
+
+- An absolute box's static position moves with a relatively positioned inline
+  ancestor.
+- A split inline's containing block rectangle covers its child inlines'
+  fragments, and in right-to-left text uses the block's direction.
+- Collapsible spaces that end a line hang past it instead of wrapping the run
+  before them.
+- A word that continues across inline items is not split between lines.
+- `text-align: start` and `end` resolve with the block's direction.
+- An orthogonal inline-block takes a synthesized baseline.
+- An absolute vertical box with both vertical insets lays out its lines at that
+  height.
+- Bitmap-font text that wraps takes the bottom of its first line box as its
+  baseline, not its last, so the items beside its first line stay on it.
+
+A relayout scoped to a subtree inside a vertical flow starts from the flow's
+root, the only place the flow can be laid out from.
+
+The complete forced run moves from **874 PASS, 226 FAIL** to **900 PASS, 200 FAIL**
+with no regressions. All 24 vertical `css-position` tests pass, as do
+`align-self-static-position-004` and `margin-trim/flex-column-orthogonal-item`.
+Vertical text draws no decorations, emphasis marks or ellipses. There is no bidi
+reordering, and margins do not collapse through a vertical flow root.
+
+## url() background images and image sizing (2026-10-21)
+
+The rig now loads pinned PNG, JPEG and GIF files. The adapter rewrites each
+`url()` in `background` and `background-image` to the image's path from the WPT
+root, and accepts `<img src>` and `flags=image` metadata. `run.mjs` sends the
+bytes with the document (an image the importer could not fetch stays a failed
+load, as in a browser), and `bridge.cpp` serves them through the weak
+`gea_embedded_asset_lookup`, the same table an app's embedded assets use. Other
+`url()` values (cursor, list-style-image, masks, border-image) and other image
+formats (SVG) stay unsupported.
+
+The engine paints `url()` background layers (`GEA_CSS_BACKGROUND_IMAGES`, on
+when `GEA_CSS_BACKGROUND_LAYERS` is): each layer resolves its image once when
+the style is applied, sizes it by its natural size, `contain`, `cover` or a
+length with the other side following the ratio, and records one blit per tile
+inside the painting area. Tiles clip to their own bounds, so the dirty-region
+replays that skip clip commands cannot paint a tile past the layer. The
+stylesheet holds a reference to each image until its compiled backgrounds are
+cleared.
+
+Images also size by their natural aspect ratio now: a given width or height
+sets the other side, a stretched flex item takes its main size through it, and
+a block-level image keeps its natural width instead of filling its container
+(CSS 2.2 10.3.2 and 10.3.4).
+
+The complete forced run moves from **900 PASS, 200 FAIL** to **920 PASS, 180 FAIL**.
+Newly passing (22): `background-image-001` to `006`, `background-origin-002` to
+`006` and `008`, seven `clip-border-area-*` tests,
+`clip-text-multiline-background-image`, `background-image-table-cells-zoomed` and
+`aspect-ratio-intrinsic-size-006`. The seven `grid-abspos-staticpos-*-img-*`
+tests passed forced only because the adapter dropped every image; they now
+render their images and pass unforced. Two forced tests that passed for the same
+reason now fail: `inline-svg-100-percent-in-body` (its SVG is still dropped) and
+`background-image-cover-zoomed-1` (its reference's `body > div` rule is not
+transported). Image layers are not clipped to rounded corners, do not blend,
+and are not painted on transformed boxes.
+
+## Table layout (2026-10-22)
+
+The adapter accepts `table`, `caption`, `thead`, `tbody`, `tfoot`, `tr`, `td`,
+`th`, `col` and `colgroup`, and the `table` and `table-*` display values except
+`inline-table`. The bridge registers HTML's table rendering as UA rules:
+`border-spacing: 2px`, cell padding of 1px and middle alignment, bold centered
+`th`. The parser has already inserted the implied `tbody` and `tr`. Table
+attributes (`cellspacing`, `cellpadding`, `colspan`, `rowspan`, `border`, ...)
+remain unsupported.
+
+The engine lays tables out (`GEA_CSS_TABLES`, CSS 2.2 section 17):
+
+- Row groups are placed header first, then bodies and rows in document order,
+  then footers. Cells directly in a table or row group form an anonymous row,
+  and any other box among cells is laid out as its own anonymous cell.
+- Columns take automatic widths (17.5.2.2) from their cells' min- and
+  max-content widths, measured as if the cell width were auto; a specified
+  cell width raises the maximum. A table with an auto width shrinks to fit,
+  and block or flex-column parents do not stretch it.
+- Rows take their tallest cell or their specified height. Cells stretch to
+  their row and align their content top, middle or bottom (baseline aligns as
+  top). Row groups and rows span the columns.
+- `border-spacing` separates cells; `border-collapse: collapse` removes the
+  spacing but does not resolve border conflicts.
+- Tables and cells establish block formatting contexts, so floats reach no
+  table part. Multicolumn properties do not apply to a table.
+- A relative offset on a table part resolves a percentage against its parent's
+  specified height, and against 0 when that height is auto.
+
+The complete forced run moves from **920 PASS, 180 FAIL** to **940 PASS, 160 FAIL**
+with no regressions: all 16 `position-relative` table tests, `s-11-1-1b-007`,
+`floated-table-wider-than-specified`, `background-multiple-layers-table-cell`
+and `background-color-animation-with-table4` (forced). `clip-text-descendants`
+now passes unforced.
+
+Not implemented: captions are placed above the rows inside the table box (CSS
+puts them outside it), `caption-side`, `inline-table`, `colspan` and `rowspan`,
+collapsed border conflict resolution, column and column group backgrounds and
+borders, baseline alignment in cells, distributing a table's extra height over
+its rows, `overflow` other than `hidden` on tables, and placing a table beside
+floats by its minimum width.
+
+## Floats beside formatting contexts (2026-10-22)
+
+Five placements in the shared engine's float context now follow browsers:
+
+- A block formatting context that settles the hypothetical top of a wrapper
+  (its margin collapses through empty siblings into the wrapper's top, CSS 2.2
+  8.3.1) is first tried before its own margin, with the floats placed at that
+  top beside it. When they push it down, its margin is dropped like clearance
+  and the wrapper keeps the top without it; when it fits there, the margin
+  adjoins as before. This is LayoutNG's rule, checked in Chrome.
+- A float whose margin box has no area excludes nothing from a formatting
+  context, and beside a float a negative inline margin counts as zero.
+- A table with an automatic width shrinks to fit the opportunity beside floats.
+- A float inside a decorated inline box (padding, border or margin) is hoisted
+  to the enclosing block's float context; the inline box flows its other
+  content.
+- Floats beside an inline run add their width to the block's max-content size.
+
+The complete forced run moves from **940 PASS, 160 FAIL** to **947 PASS, 153 FAIL**
+with no regressions: `float-in-inline-001` and `-002`,
+`intrinsic-size-float-and-line`, `new-fc-separates-from-float` and `-2`,
+`table-sizing-with-adjacent-floats` and `zero-width-floats` pass.
+`new-fc-relayout` still fails: `line-height: 0` is stored as `normal`.
+
+## Block-level justify-self, lines beside floats, zero scale (2026-10-22)
+
+Four shared-engine changes:
+
+- `justify-self` places a block-level box in its block container's free inline
+  space (CSS Align 3, 6.1); `auto` takes the container's `justify-items`. The
+  static position of an absolutely positioned box takes the container's
+  `justify-items` too; `align-items` does not reach block-level boxes, so it
+  does not reach the block axis of the static position.
+- A block of inline content whose top a float reaches has its lines placed in
+  the enclosing float context, shortened by the floats beside them (CSS 2.2
+  9.5). Before, only inline content directly in the context avoided floats.
+- An inline-block whose lines are clamped puts its baseline on the last kept
+  line.
+- A box with a zero scale renders nothing, with its subtree. A zero z scale
+  hides only a box outside a 3D rendering context, so the `transform-scale-z`
+  control (a preserve-3d box under a perspective parent) keeps painting.
+
+The complete forced run moves from **947 PASS, 153 FAIL** to **950 PASS, 150 FAIL**
+with no regressions: `align-items-static-position-001`, `line-clamp-015` and
+`individual-transform-3` pass. `block-justify-self` goes from 21600 to 2400
+differing pixels; its last red row is an absolutely positioned 100px box whose
+"absolute parent" wraps to two lines in the rig's font and to one in Chrome's.
+
+## Replaced-box sizing, stretch, grid baselines, background shorthands (2026-10-22)
+
+Four shared-engine changes:
+
+- A flex item that is an image takes its min-content size as its content
+  size suggestion (CSS Flexbox 4.5): its natural size in the main axis, or
+  the size a definite cross size transfers through its ratio. An image's
+  `width: min-content`, `max-content` or `fit-content` with a definite height
+  is the transferred width (CSS Sizing 4, 5.2.1); the natural width no longer
+  overrides what the pass measured. A replaced box displayed as a block is a
+  block-level box of its container: its margins collapse with its siblings'
+  and `margin-trim` reaches them (CSS 2.2 9.2.1, 8.3.1).
+- `width: stretch` and `height: stretch` (CSS Sizing 4, 5.1.1): an absolutely
+  positioned box fills its inset-modified containing block, as it does with
+  both insets set; a block child fills a definite container height less its
+  margins.
+- Grid items aligned by first baseline that start in the same row share the
+  row's baseline (CSS Align 3, 9.1); each sits lower by its shim, which also
+  grows an auto row. Before, baseline fell back to start.
+- The `background` shorthand sets the placement longhands its layers carry
+  (position, size, repeat, attachment, origin); before, `url(x) no-repeat
+  center` tiled from the padding corner. An image tile covering the whole
+  painting area of a box with rounded corners is cut to them.
+
+The complete forced run moves from **950 PASS, 150 FAIL** to **960 PASS, 140 FAIL**
+with no regressions: `flex-aspect-ratio-055`, `intrinsic-size-017`, `-018` and
+`-019`, margin-trim's `block-container-replaced-block`, `-block-start` and
+`-block-end`, `abspos-stretch-replaced-percentage-child`,
+`grid-align-baseline-explicit-placement` and
+`background-image-centered-with-border-radius` pass.
+
+## Hidden back faces as containing blocks (2026-10-22)
+
+One shared-engine change: a box with `backface-visibility: hidden` whose
+parent preserves 3D is a containing block for its positioned descendants and
+a stacking context, as browsers make it. The complete forced run moves from
+**960 PASS, 140 FAIL** to **961 PASS, 139 FAIL** with no regressions:
+`backface-visibility-hidden-003` passes.
+
+Of the other four cheap-looking failures, none is a few lines:
+`block-ellipsis-039` and `line-clamp-auto-041` share one cause, the line the
+ellipsis empties keeps the height of the inline boxes it removed, which needs
+the clamp walk to measure the ellipsis and lay the line out again;
+`grid-trim-ignores-collapsed-tracks` needs `repeat(auto-fit, …)` tracks that
+collapse when empty; `3d-rendering-context-and-inline` needs flattening at
+every `transform-style: flat` ancestor in the projection chain, which the
+engine does not do for any ancestor.
+
+## Captions, split inlines, ellipsis lines, flattening and image blending (2026-11-30)
+
+Shared-engine changes, each checked against the full selection:
+
+- A clamped child block keeps its authored height: the clamp point inside it
+  ends its fragment at its own bottom, like its min-height.
+- A table's overflow clip starts below its captions; the captions sit in the
+  table box here, where CSS puts them in the wrapper box outside the clip.
+- A non-replaced inline box's vertical margin, border and padding no longer
+  enter its line box's height (CSS 2.2 10.8.1).
+- A decorated inline box holding an in-flow block is split around it wherever
+  it sits, not only on its own line. A fragment whose untrimmed side has a
+  margin, border or padding is not an empty line box (CSS 2.2 9.4.2): it keeps
+  the strut, also when the inline has no runs on that side of the block.
+- A block ellipsis that takes a whole line (its first word there does not fit
+  beside it) leaves only itself on that line, in the root box's style: the line
+  shrinks to the clamp container's strut and the ellipsis sits at its top. A
+  centred or end-aligned last line moves back by the ellipsis width.
+- With `continue: discard`, a spanner keeps multicol on; the first spanner ends
+  the column set shown and is discarded with what follows it.
+- A box whose parent does not preserve 3D is flattened into its parent's plane
+  before the parent's transform applies (CSS Transforms 2, 6.1), below the
+  perspective node.
+- `background-clip: border-area` follows rounded corners: the tiles paint in
+  the ring between the rounded border and padding edges.
+- `background-blend-mode` applies to image layers where lower layers (or the
+  colour, under the bottom layer's clip) paint the layer's whole area; a
+  border-box layer over a border-area layer blends in the border only. Text-
+  clipped layers still paint normally: the blended replay has no text mask.
+
+The complete unforced run moves from **799 PASS, 35 FAIL** to **810 PASS, 24 FAIL**
+(266 SKIP) with no regressions: `line-clamp-013.tentative`, `s-11-1-1b-001` and
+`-008`, `vertical-align-top-bottom-padding`, `margin-right-114`,
+`block-ellipsis-032` and `-039`, `3d-rendering-context-and-inline`,
+`clip-border-area-rounded`, `clip-border-area-corner-shape` and
+`background-clip-border-area-and-blend-mode` pass. The adapter's fail-closed
+check now uses `display: inline-table`, since tables are accepted.
+
+Still failing: `discard-multicol-003` needs `break-after`; `line-clamp-auto-041`
+needs the other items on an emptied line re-baselined and the ellipsis pulled
+back over the trailing space; `background-clip-text-and-blend-mode` needs a
+blended replay under the text mask; `align-self-016` needs column-flex items
+resized to fit-content against the final line cross size; `new-fc-relayout`
+needs `line-height: 0` stored apart from `normal`. `s-11-1-1b-002` to `-004`
+fail in Edge too and look wrong upstream.
+
+The adapter also accepts `b`, `em`, `i` and `h1` to `h6`, with HTML's default
+weight, style, sizes and margins registered as UA element rules, and a
+`<style>` in the body (a stylesheet like one in the head; it generates no box).
+That un-skips 13 cases: `backface-visibility-hidden-002` to `-005`,
+`nested-inline-abspos-child` and `-with-siblings` and `line-clamp-balance-009`
+pass; `background-gradient-interpolation-001` to `-003` (mismatch tests: `in
+hsl` and `in oklch` interpolation is not implemented), `inherit-computed-001`,
+`block-ellipsis-035` and `css-transform-3d-transform-style` fail. The complete
+run then reports **817 PASS, 30 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**.
+
+## Failures that are not engine bugs (2026-11-30)
+
+Four failing cases were checked against browsers rather than fixed:
+
+- `s-11-1-1b-002`, `-003` and `-004` fail in Chrome, Firefox, Safari and Edge
+  on wpt.fyi's stable runs. They test CSS 2.1 errata behavior that no browser
+  ships and stay failing here.
+- `clip-text-background-table-cell` fails for two reasons outside the engine.
+  The pinned reference lacks upstream's later `left: 1px` fix: Chrome, like
+  Gea, puts the cell's text after its 1px UA padding, so the render here is the
+  pinned reference shifted 1px right. With that shift applied, the row's 42px
+  gradient and the reference's 40px gradient still differ by up to 6/255,
+  which the RGB565 framebuffer rounds to one 5-bit step (8), above the test's
+  `maxDifference` of 6. Fixture hashes and fuzzy ranges are unchanged; the case
+  stays failing until a revision bump brings the fixed reference.
+
+## Balanced text wrapping (2026-11-30)
+
+The shared engine now parses `text-wrap-style` and the style keyword of the
+`text-wrap` shorthand (`balance`; `auto`, `pretty` and `stable` lay out as
+before). The property is inherited. A block's inline flow with `balance`
+breaks its lines at the narrowest width that does not need more lines, found
+by bisection; text alignment and the box's own size still use the full width.
+Like Chrome, only paragraphs of up to six lines are balanced, and inline boxes
+take their lines from the flow around them.
+
+Under `line-clamp` the clamp point comes first (css-overflow-4): a balanced
+flow the clamp walk enters is laid out unbalanced, the clamp finds the first
+item past its clamp point, and the flow is laid out again with only the items
+before that point balanced and a line break before it. The clamp is then found
+again, until the clamp point stays (at most four rounds). Lines are cut only
+between items, so a clamp point inside a wrapped run keeps the flow's previous
+layout. A `flow-root` is atomic to the walk and balances whole.
+
+Two inline-flow fixes came with it. A wrapped run's lines after the first
+start below its first line box, which a taller item on that line deepens, and
+its last line moves down when the items after it on that line are taller than
+the run's line; the drawer, baselines and the clamp walk follow both drops.
+The `line-clamp` shorthand also accepts a block ellipsis alone, which sets
+`max-lines: auto` and `continue: collapse`, as the spec says.
+
+All twelve `line-clamp-balance` cases pass: `-004`, `-005`, `-007`, `-008`,
+`-010`, `-011` and `-012` change from FAIL to PASS.
+The complete run reports **825 PASS, 22 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+(from 818 PASS, 29 FAIL) with no regressions.
+
+## First-line text styles (2026-11-30)
+
+`::first-line` rules now carry `color`, `font-size` and `font-weight` besides
+the background colour (`font-size` resolves against the block's own font size).
+When a block's first formatted line ends at a forced break, the text items
+before that break are laid out and painted in those styles; the block is
+found as for the background, through inline boxes and first in-flow block
+children. A first line that wraps instead keeps the cascaded styles, since a
+run is not split between two styles, and text inside inline boxes on the
+first line keeps its own styles. Each layout puts a run's cascaded styles
+back before choosing again. The engine has no `font-style`, so italic paints
+upright on both sides.
+
+`block-ellipsis-007`, `-008` and `-009` change from FAIL to PASS.
+The complete run reports **828 PASS, 19 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+with no regressions.
+
+## Gradient interpolation spaces and text fill colour (2026-12-01)
+
+`linear-gradient()` now takes `in <colorspace> [<hue-interpolation-method>
+hue]` before or after its angle or direction (CSS Images 4). The stops are
+interpolated in `srgb-linear`, `hsl`, `hwb`, `oklab`, `oklch`, `lab`, `lch`,
+`xyz`/`xyz-d65` or `xyz-d50`, premultiplied by alpha except for hue, with
+powerless hues taking the other stop's (CSS Color 4, 12.3-12.4); `srgb` and the
+wide-gamut spaces (`display-p3`, `a98-rgb`, `prophoto-rgb`, `rec2020`)
+interpolate as sRGB, the only gamut painted. The space travels with the
+gradient through the compiled, cascaded and transformed paths into the
+drawers' colour tables, whose caches now key on it. A `var()` in a
+linear-gradient's angle or space is substituted when the rule applies instead
+of being dropped at compile time.
+
+`-webkit-text-fill-color` (Compatibility Standard) is supported as an
+inherited colour that fills glyphs in place of `color`; decorations keep
+`color`. A text-clipped background shows through text whose fill is not
+opaque.
+
+`background-gradient-interpolation-001`, `-002` and `-003` change from FAIL to
+PASS.
+The complete run reports **831 PASS, 16 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR**
+with no regressions.
+
+## Border inheritance and the last undiagnosed failures (2026-12-01)
+
+The `border` shorthand now takes `inherit`: each side gets the parent's
+computed style, width and colour, and a parent's currentColor border inherits
+as the parent's text colour (CSS 2.2 6.2.1). `inherit-computed-001` changes
+from FAIL to PASS; the complete run reports **832 PASS, 15 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions.
+
+`block-ellipsis-035` needs `hanging-punctuation: last` to hang the `)` block
+ellipsis past a full line; Chrome, Firefox, Safari and Edge all fail it on
+wpt.fyi. `css-transform-3d-transform-style` has two planes of one preserved 3D
+context crossing at their centre line: the engine orders a context's planes by
+average depth, so one plane wins everywhere, where browsers split intersecting
+planes along their intersection before ordering.
+
+## Visual-order static positions and exact end alignment (2026-12-01)
+
+Two shared-engine changes follow Chrome, which passes both cases where Firefox
+and Safari fail them on wpt.fyi:
+
+- A block-level absolutely positioned box in a right-to-left inline on a
+  left-to-right line moves to the next line only when content precedes it in
+  visual order, as LayoutNG reads the line: content before the inline, or the
+  inline's own content after the box. Otherwise it stays on its line, at the
+  start of the inline's reversed run. A flow laid out from a later piece of a
+  split inline no longer places the boxes an earlier piece holds.
+- A right-aligned line of runtime-font text aligns by its exact width. Each
+  glyph advance is rounded to a whole pixel, and where that loses width the
+  last glyph's ink stood past the end edge. The font now reports advances in
+  sixteenths of a pixel (`RasterizedFont::advance16`), read unrounded from the
+  font for runtime glyphs; left and centred text are unchanged.
+
+`align-self-static-position-007` and `block-justify-self` change from FAIL to
+PASS. The complete run reports **834 PASS, 13 FAIL, 253 SKIP, 0 BLOCKED,
+0 ERROR** with no regressions.
+
+## Emptied clamp lines, column-flex refit, auto-fit tracks, clip-text blending, column breaks (2026-12-01)
+
+Five shared-engine changes:
+
+- When the block ellipsis takes the whole of a clamped line's last inline box
+  (its only word gives way), the box is hidden, the text before it on the line
+  rises to the line's top and takes the ellipsis.
+- A column flex item that is not stretched refits its fit-content width into
+  its line once a line of a multi-line container grows wider than the
+  container, keeping its main size (CSS Flexbox 9.4 step 11,
+  csswg-drafts#11784). Opaque gradients no longer dither a colour RGB565
+  shows exactly: the dither measures levels as the panel expands them.
+- `repeat(auto-fill | auto-fit, …)` of fixed tracks repeats as often as the
+  tracks fit a definite container size, once otherwise (CSS Grid 7.2.3.2).
+  `auto-fit` collapses the repeated tracks no item occupies to zero, and
+  `margin-trim` skips collapsed edge tracks. Gutters beside collapsed tracks
+  do not collapse yet.
+- `background-blend-mode` applies to text-clipped layers. A blended layer
+  whose lower paint is all clipped to text blends inside the text and paints
+  normally outside it, through a text mask that can be inverted.
+- `break-before` and `break-after` are parsed; `column` and `always` start a
+  new column in a multicol container, whose height then fits the segments
+  into its columns.
+
+`line-clamp-auto-041`, `align-self-016`, `grid-trim-ignores-collapsed-tracks`,
+`background-clip-text-and-blend-mode` and `discard-multicol-003` change from
+FAIL to PASS. The complete run reports **839 PASS, 8 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions.
+
+## line-height: 0 (2026-12-01)
+
+`line-height: 0` (a zero number, length or percentage) is no longer stored as
+`normal`. `ComputedStyle::line_height` keeps 0 for `normal` and stores a used
+zero as `kLineHeightZero` (-1); every line advance goes through
+`usedLineHeight`, so a zero line-height gives zero-height line boxes and struts
+with negative half-leading. Host text measurement still receives 0 (normal)
+for it, and the 8-bit line-height build keeps zero as normal.
+
+`new-fc-relayout` changes from FAIL to PASS. The complete run reports
+**840 PASS, 7 FAIL, 253 SKIP, 0 BLOCKED, 0 ERROR** with no regressions.
+
+## Collapsed table borders and crossing 3D planes (2026-12-01)
+
+Two shared-engine changes:
+
+- Tables with `border-collapse: collapse` resolve the borders meeting at each
+  edge (CSS 2.2 17.6.2.1): a wider border wins, then by style (solid over
+  outset, groove, ridge, inset), then by origin (cell, row, row group, column,
+  column group, table), then the one nearer the top left. Cells paint the
+  result, an interior edge split between its two cells and an outer edge
+  whole; the table, rows, row groups, columns and column groups paint none.
+  The cascaded borders are kept, so a restyle or a table that stops
+  collapsing gets them back. `hidden` resolves like `none`, which the style
+  storage does not tell apart.
+- A plane crossing its opaque parent's plane in a 3D rendering context paints
+  only where it is in front, when the two meet along a vertical or horizontal
+  screen line and no perspective applies; the planes are compared in the
+  context's own space, before its flat parent flattens them. Other crossings
+  keep the average-depth order.
+
+`border-conflict-style-107` and `css-transform-3d-transform-style` change from
+FAIL to PASS. The complete run reports **842 PASS, 5 FAIL, 253 SKIP,
+0 BLOCKED, 0 ERROR** with no regressions. The five failures left are the ones
+recorded as not engine bugs: `s-11-1-1b-002` to `-004`,
+`clip-text-background-table-cell` and `block-ellipsis-035`.
