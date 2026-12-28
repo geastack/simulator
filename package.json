@@ -50,6 +50,8 @@
     "access": "public"
   },
   "scripts": {
+    "ci:test": "npm run check && npm run test:serial && npm run test:targets",
+    "test:serial": "set -e; files=$(vitest list --root simulator --filesOnly); test -n \"$files\"; printf \"%s\\n\" \"$files\" | while IFS= read -r f; do vitest run --root simulator \"$f\" || exit 1; done",
     "wpt:import": "node test/wpt/import.mjs",
     "wpt:build": "node test/wpt/build.mjs",
     "wpt:run": "node test/wpt/run.mjs",
