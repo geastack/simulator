@@ -335,7 +335,11 @@ export function createRuntimeBridgePlugin({ coreRoot, appDir }) {
     // "replacement content must be a string" while rewriting the html's script
     // src to a chunk that does not exist. A `pre` resolveId runs before the
     // alias layer in both dev and build.
-    resolveId(source) {
+    resolveId(source, importer) {
+      if (source === '../native/api' && importer) {
+        const web = path.resolve(path.dirname(importer), '../native/api.web.ts')
+        if (fs.existsSync(web)) return web
+      }
       if (RUNTIME_BRIDGE_NAMES.has(source)) return RUNTIME_BRIDGE_RESOLVED
       if (source === RUNTIME_BRIDGE_ID || source === RUNTIME_BRIDGE_RESOLVED) return RUNTIME_BRIDGE_RESOLVED
       return null
@@ -1016,6 +1020,7 @@ export const HOST_SHIM = `;(function () {
       return manifest
     }
     var slots = []
+    var assetSlots = new Map()
     window.__gea_web_image = {
       listFiles: function (dir) {
         var key = String(dir || '').replace(/\\/+$/, '')
@@ -1031,8 +1036,15 @@ export const HOST_SHIM = `;(function () {
       readMapArchive: function () { return EMPTY },
       fetchBytes: function (url) { return syncGet(String(url), true, null) || EMPTY },
       fetchText: function (url) { return syncGet(String(url), false, null) || '' },
-      loadAssetPath: function () { return -1 },
-      make: function (id) { return { id: id, width: 0, height: 0 } },
+      loadAssetPath: function (path) {
+        if (!assetSlots.has(path)) {
+          var img = new Image()
+          img.src = new URL(path, document.baseURI).href
+          assetSlots.set(path, slots.push(img) - 1)
+        }
+        return assetSlots.get(path)
+      },
+      make: function (id) { return slots[id] instanceof Image ? slots[id] : { id: id, width: 0, height: 0 } },
       loadBytes: function (bytes) { slots.push(bytes); return slots.length - 1 },
       loadBytesOpaque: function (bytes) { slots.push(bytes); return slots.length - 1 },
       width: function () { return 0 },

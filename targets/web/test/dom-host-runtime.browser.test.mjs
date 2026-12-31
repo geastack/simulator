@@ -29,6 +29,17 @@ await withWebFixture('host-runtime', async ({ start, page: newPage, build }) => 
       context.beginBatch()
       context.fillStyle = '#ff0000'
       context.fillRect(0, 0, 1, 1)
+      const src = context.canvas.toDataURL()
+      const slot = image.loadAssetPath(src)
+      const sprite = image.make(slot)
+      await sprite.decode()
+      if (sprite !== image.make(image.loadAssetPath(src))) throw new Error('Uncached asset')
+      context.clearRect(0, 0, 2, 1)
+      context.pushClip(1, 0, 1, 1)
+      context.drawImage(sprite, 0, 0)
+      context.popClip()
+      if (context.getImageData(0, 0, 1, 1).data[3]) throw new Error('Clip ignored')
+      context.drawImage(sprite, 0, 0)
       context.endBatch()
       context.flush()
       return { globalMatches, initiallyReady, json, binaryMatches, independentBytes,
