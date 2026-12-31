@@ -49,6 +49,18 @@ export function fetchRelease(id) {
 
 export function installCanvasBatchMethods(contextType = globalThis.CanvasRenderingContext2D) {
   if (!contextType) return
+  const proto = contextType.prototype
+  if (!proto.pushClip) {
+    Object.defineProperties(proto, {
+      pushClip: { configurable: true, value(x, y, width, height) {
+        this.save()
+        const bounds = new Path2D()
+        bounds.rect(x, y, width, height)
+        this.clip(bounds)
+      } },
+      popClip: { configurable: true, value() { this.restore() } }
+    })
+  }
   // The browser already batches canvas drawing; these are native submission boundaries.
   for (const name of ['beginBatch', 'endBatch', 'flush']) {
     if (typeof contextType.prototype[name] !== 'function') {
